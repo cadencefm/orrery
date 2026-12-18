@@ -93,7 +93,7 @@ Undo with **Cmd/Ctrl + Z**, redo with **Cmd/Ctrl + Shift + Z**.
 Open [Weave 6](https://orrery.cadence.fm/?trace). Point to step two and click to hold it.
 The marimba note passes through a rest in Strings. Mint outlines mark which steps
 depend on the held step, including rests. Open **Riptide** and enter **Sawgrass**.
-Follow the highlighted rest to **Pulse**. [Why does a rest matter?](../Field-notes.md#a-rest-can-have-consequences)
+Follow the highlighted rest to **Pulse**. [Why does a rest matter?](concepts.md#a-rest-can-have-consequences)
 
 Escape returns to the held step and open branch. Arrow keys move the held step.
 **Shift + T** toggles Trace. Open [Driftwood](https://orrery.cadence.fm/?deep) to explore

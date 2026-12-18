@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a problem with editing, playback, saving or export
+labels: [bug]
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened?
+      description: What did you expect to hear, see or recover? What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: Start from a blank sketch or a named example. Include gestures, keys and whether the transport was running.
+      placeholder: |
+        1. Open Confluence and enter Whitewater.
+        2. Press Space and ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device
+      description: Browser version, OS, input method and any relevant audio device or sample rate.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: An optional minimal sketch, recording or error message. Remove private material before sharing.

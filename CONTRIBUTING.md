@@ -87,6 +87,16 @@ point. Keep usage guides and settled specifications in `docs/`, contributor conv
 here, and instructions for coding agents in [AGENTS.md](AGENTS.md). Track proposals,
 assessments and unfinished work in GitHub issues.
 
+## Designing an interaction
+
+Aim for production-grade sound and feel. Let the musical shape suggest the gesture.
+A ring, its unrolled grid and the links to other parts should agree about what a
+musician can pick up and what will change.
+
+Protect the quietness of the editor. Show the immediate contents of the thing in hand.
+Let a connection reveal its extent on approach. Keep compatible actions near their
+target, with familiar positions and colors. Leave room for the next idea.
+
 ## Before sending a change
 
 - Start with a musical task. State what should be visible or audible, including what should
