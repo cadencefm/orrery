@@ -52,4 +52,9 @@ a browser session served under `/orrery/`.
 Serve the **contents of [web/](web/)**. That directory is the complete site. It needs no
 bundler, server-side application, CDN or package installation. The editor, audio worklet,
 export worker and example songs use relative URLs so the same files work at a domain root
-or under a project path.
+or under a project path. Include [LICENSE](LICENSE) with distributed copies.
+The Pages workflow serves it as `LICENSE.txt`.
+
+## License
+
+[MIT](LICENSE) · Copyright (c) 2026 Cadence contributors
