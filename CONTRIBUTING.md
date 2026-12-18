@@ -44,7 +44,12 @@ fresh browser storage. A failed run leaves diagnostics in `test-results/`.
 Inspect a trace with `npx playwright show-trace <path-to-trace.zip>`.
 
 [CI](.github/workflows/check.yml) checks pull requests and pushes to main. It can also
-run manually. Publishing is separate. The complete deployment artifact is `web/`.
+run manually. Only a push to `main` that passes verification publishes to GitHub Pages.
+The verification job packages `web/` and a separate deployment job receives the Pages
+permissions. Both pull requests and manual runs stop after verification.
+
+The Pages source is GitHub Actions. Configure the custom domain in Pages settings.
+DNS belongs to the domain owner. The workflow needs no cloud credentials.
 
 ## Find the owner
 
@@ -56,6 +61,9 @@ run manually. Publishing is separate. The complete deployment artifact is `web/`
 | Interaction and commands | [app.js](web/app.js) coordinates the session. [orbit-menu.js](web/orbit-menu.js) presents the choices. |
 | Sound | [audio.js](web/audio.js) connects the browser to the worklet. [engine.js](web/engine.js) renders both live playback and [WAV export](web/render.js). |
 | Example music | [Crossings.json](web/Crossings.json) seeds [Confluence](web/confluence.js). [score.js](web/score.js) holds the instrument definitions and Tidelines. |
+
+[Engineering scope](docs/engineering.md) describes the next proposed changes and the
+musical tasks each one should preserve.
 
 ## Before sending a change
 
