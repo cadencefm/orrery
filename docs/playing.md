@@ -4,11 +4,11 @@ A **score** plays sections in sequence. Each **section** runs its parts together
 A **part** plays a repeating phrase through an instrument. A **passage** groups
 consecutive visits so you can handle a stretch of music as one thing.
 
-The links below use the [local development server](../README.md#run-locally).
+The examples open in [Orrery](https://orrery.cadence.fm/).
 
 ## Make a beat
 
-1. Open [a blank sketch](http://localhost:8001/?blank). If you've already made a sketch,
+1. Open [a blank sketch](https://orrery.cadence.fm/?blank). If you've already made a sketch,
    save it as JSON before using **File → New blank**.
 2. Click the gold **Section** at twelve o'clock. You have two bars of silence.
 3. Press **Q**, **P**, **1** in sequence to add a kick. Each key chooses a petal.
@@ -55,7 +55,7 @@ With no selection it uses the whole cycle.
 
 ## Shape the score
 
-Try these gestures in [Confluence](http://localhost:8001/).
+Try these gestures in [Confluence](https://orrery.cadence.fm/).
 
 - Pull **Flood** and **Riptide** out together. One passage now occupies their twelve bars.
   **Ungroup** promotes the visits one level.
@@ -90,15 +90,15 @@ Undo with **Cmd/Ctrl + Z**, redo with **Cmd/Ctrl + Shift + Z**.
 
 ## Follow a note
 
-Open [Weave 6](http://localhost:8001/?trace). Point to step two and click to hold it.
+Open [Weave 6](https://orrery.cadence.fm/?trace). Point to step two and click to hold it.
 The marimba note passes through a rest in Strings. Mint outlines mark which steps
 depend on the held step, including rests. Open **Riptide** and enter **Sawgrass**.
 Follow the highlighted rest to **Pulse**. [Why does a rest matter?](../Field-notes.md#a-rest-can-have-consequences)
 
 Escape returns to the held step and open branch. Arrow keys move the held step.
-**Shift + T** toggles Trace. Open [Driftwood](http://localhost:8001/?deep) to explore
+**Shift + T** toggles Trace. Open [Driftwood](https://orrery.cadence.fm/?deep) to explore
 a longer chain. The branches group related parts by section, instrument family and
 smaller sets. Opening or closing them leaves the score intact.
 
-For smaller examples, try [Crossings](http://localhost:8001/?crossings) or open
-[Tidelines](http://localhost:8001/?tidelines) for a larger arrangement.
+For smaller examples, try [Crossings](https://orrery.cadence.fm/?crossings) or open
+[Tidelines](https://orrery.cadence.fm/?tidelines) for a larger arrangement.
