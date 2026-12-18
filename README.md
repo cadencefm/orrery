@@ -6,11 +6,11 @@ repeat against the original. The two phrases stay connected as you edit.
 
 ## Play
 
-With the local server running, open [Confluence](http://localhost:8001/) and press **Space**.
+Open [Confluence](https://orrery.cadence.fm/) and press **Space**.
 Click **Whitewater**, open **Harmony**, then choose **Duet**. Press **U** to straighten the
 melody. Press it again to watch the ends meet.
 
-To start from silence, open [a blank sketch](http://localhost:8001/?blank). Choose the gold
+To start from silence, open [a blank sketch](https://orrery.cadence.fm/?blank). Choose the gold
 **Section** to begin with time, or pick a sound to begin with a part. Click the center of a
 ring or press **Q** for actions.
 
