@@ -1,0 +1,104 @@
+# Playing Orrery
+
+A **score** plays sections in sequence. Each **section** runs its parts together.
+A **part** plays a repeating phrase through an instrument. A **passage** groups
+consecutive visits so you can handle a stretch of music as one thing.
+
+The links below use the [local development server](../README.md#run-locally).
+
+## Make a beat
+
+1. Open [a blank sketch](http://localhost:8001/?blank). If you've already made a sketch,
+   save it as JSON before using **File → New blank**.
+2. Click the gold **Section** at twelve o'clock. You have two bars of silence.
+3. Press **Q**, **P**, **1** in sequence to add a kick. Each key chooses a petal.
+4. Type `a...a...a...a...` and press **Space**. Each period leaves a rest.
+5. With the pointer over the kick, press **Tab** to pin it. Press **Q**, **P**, **8**
+   to add an electric piano. Play a few notes against the beat.
+
+Click the center of a ring, right-click open sky or press **Q** to see what you can
+do here. Use a petal's key or the arrows and Enter. **Esc** goes up one level.
+**Q** closes the wheel. Use **[** and **]** to page through long lists.
+
+## Shape a phrase
+
+Time runs clockwise from the top. Click to place a note. Drag outward to raise
+its pitch or increase the strength of a drum hit. Scroll over a note to change
+velocity. Right-click to leave a rest. **Z** and **X** change octaves.
+
+Press **U** to unroll the phrase. Time now runs left to right. The selection stays
+with the music when you curl it back up.
+
+Hold **Shift**, sweep across some steps and keep dragging into open sky. Or release,
+grab the gold interval, and pull it out. **Slice** in the action wheel starts a sweep
+without a modifier. A curled phrase can cross the downbeat. Include rests to preserve
+the space between notes.
+
+The child plays alongside its source. Drag the gold ends on the source to trim the
+borrowed interval. Curl first for an interval that wraps. Click the child and change
+one step. That step is now local. **Alt-click** it or point at it and press **I** to
+inherit again. **More → Detach** keeps the current result and removes the links.
+
+## Combine two ideas
+
+Drag an interval toward another part. Pause over a choice to audition it. Hover over
+a closed group to open it. **Combine** in the wheel also reaches parts in other sections.
+With no selection it uses the whole cycle.
+
+| Choice | What plays |
+| --- | --- |
+| Stack | Both inputs together, with up to eight distinct pitches per step |
+| Weave | The first phrase, with the other filling its rests |
+| Meet | Attacks from the first phrase where the other also strikes |
+| Chain | The selected interval followed by the other phrase |
+| Reverse | The interval in reverse order through the other instrument |
+
+## Shape the score
+
+Try these gestures in [Confluence](http://localhost:8001/).
+
+- Pull **Flood** and **Riptide** out together. One passage now occupies their twelve bars.
+  **Ungroup** promotes the visits one level.
+- Enter **Whitewater**. Pull bars three and four into the sky. The playhead passes through
+  **Before**, **Bars 3–4** and **After** in order. Open the middle ring to change its parts.
+  Undo restores the unsplit section. Ungroup keeps the split.
+- **Repeat linked** appends a new visit whose parts borrow the original notes. Move a
+  visit earlier or later from **More**.
+
+A bar cut leaves the source parts in **Before**, or in **After** if you took the beginning.
+The other visits borrow their steps with the correct phase. Mixer settings and dynamics
+are copied. For spans longer than eight bars, borrowed parts cycle at the source period
+to stay within the 128-step limit.
+
+**Arrange** shows the whole timeline. Click a region to enter it. Use **U** in the
+focused editor to extract music on a straight grid. Score and section selections stop at
+their boundaries.
+
+## Find your way back
+
+| Corner | What stays within reach |
+| --- | --- |
+| Upper left | Score. Gold marks the edit, mint marks playback. Click the center to return or a sector to enter a visit. |
+| Upper right | The enclosing section or passage. Shift-click either upper rim to play from a bar without leaving the editor. |
+| Lower left | A pinned part or the last part you left. Tab toggles a pin. The newest pin takes the corner. |
+| Lower right | Sound, level, mute, solo and audition. The wave is a symbol. The arc shows the part level. |
+
+**Space** plays or pauses. **Enter** cues the pointed section or your current one.
+**L** loops the current passage or section. Shift-click a satellite to cue its
+section. Drag a satellite to place it and scroll to resize it. **Esc** steps back.
+Undo with **Cmd/Ctrl + Z**, redo with **Cmd/Ctrl + Shift + Z**.
+
+## Follow a note
+
+Open [Weave 6](http://localhost:8001/?trace). Point to step two and click to hold it.
+The marimba note passes through a rest in Strings. Mint outlines mark which steps
+depend on the held step, including rests. Open **Riptide** and enter **Sawgrass**.
+Follow the highlighted rest to **Pulse**. [Why does a rest matter?](../Field-notes.md#a-rest-can-have-consequences)
+
+Escape returns to the held step and open branch. Arrow keys move the held step.
+**Shift + T** toggles Trace. Open [Driftwood](http://localhost:8001/?deep) to explore
+a longer chain. The branches group related parts by section, instrument family and
+smaller sets. Opening or closing them leaves the score intact.
+
+For smaller examples, try [Crossings](http://localhost:8001/?crossings) or open
+[Tidelines](http://localhost:8001/?tidelines) for a larger arrangement.

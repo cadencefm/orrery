@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "web/**",
+      "test/**",
+      "tools/**",
+      "e2e/**",
+      "playwright.config.mjs",
+      "package.json",
+      "biome.json"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 110 },
+  "html": { "formatter": { "enabled": true, "whitespaceSensitivity": "ignore" } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+}

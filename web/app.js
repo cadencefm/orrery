@@ -1,0 +1,1788 @@
+import {
+  arrange,
+  backdrop,
+  beside,
+  branchWire,
+  connection,
+  curl,
+  dial,
+  draw,
+  drawBranch,
+  drawMoon,
+  gold,
+  hues,
+  mid,
+  mint,
+  radial,
+  targetRing,
+  tint,
+  welcome,
+} from "./art.js";
+import { player } from "./audio.js";
+import { clamp, dist, mix } from "./bend.js";
+import { descend, neighborhood, pathTo } from "./branches.js";
+import { confluence } from "./confluence.js";
+import {
+  blank,
+  compile,
+  cut,
+  derive,
+  detach,
+  drums,
+  duplicate,
+  editSlot,
+  home,
+  inputs,
+  make,
+  note,
+  pullBars,
+  recipe,
+  remove,
+  reprise,
+  resolve,
+  section,
+  tidelines,
+  traceStep,
+} from "./garden.js";
+import { contextMoons, moonAt } from "./moons.js";
+import { action, radialMenu } from "./orbit-menu.js";
+import { instruments, mod } from "./score.js";
+import { forget, interval, moveSpan, ungroup, wrap } from "./sequences.js";
+
+let moons = [],
+  previousPart = null;
+
+const $ = (id) => document.getElementById(id),
+  sky = $("sky"),
+  ctx = sky.getContext("2d");
+const args = new URLSearchParams(location.search);
+const seed = await fetch("./Crossings.json").then((r) => r.json());
+seed.name = "Crossings";
+const study = args.has("trace") || args.has("deep");
+const example = args.has("crossings")
+  ? seed
+  : args.has("tidelines")
+    ? tidelines()
+    : args.has("blank")
+      ? null
+      : confluence(seed);
+let arranged = args.has("all"),
+  cells = [];
+const store = "open-score.orrery.sketch";
+function open() {
+  if (example) return example;
+  try {
+    const d = JSON.parse(localStorage.getItem(store));
+    compile(d);
+    return d;
+  } catch {
+    return blank();
+  }
+}
+const emptyPath = () => ({ left: [], right: [] });
+let paths = emptyPath(),
+  held = study ? 1 : null,
+  trail = [],
+  dwell = null,
+  locked = false;
+let data = open(),
+  model = compile(data),
+  view = args.has("deep") ? "p50" : study || args.has("crossings") ? "p8" : "root",
+  pos = model.table.get(view)?.start ?? 0,
+  loop = false,
+  solo = null;
+let W,
+  H,
+  frame,
+  geo,
+  nodes = [],
+  hover,
+  drag,
+  cursor = 0,
+  selection,
+  slicing = false,
+  orbit,
+  choice,
+  transition,
+  travel;
+let tracing = study || args.has("crossings"),
+  just = null;
+let toast = "",
+  timer,
+  previewTimer;
+const past = [],
+  future = [],
+  stack = [],
+  base = {},
+  pins = [],
+  places = {},
+  sizes = {},
+  bends = {};
+const audio = player(
+  (p) => {
+    pos = p;
+    wake();
+  },
+  () => {},
+  say,
+);
+const item = () => model.table.get(view);
+const sec = () => home(data, view);
+const group = () => data.groups?.find((g) => g.id === view);
+const scope = (id = view) => model.spans.get(model.table.get(id)?.s.id ?? id);
+const ancestor = () => (item() ? sec().id : (model.parent.get(view) ?? "root"));
+const axis = () => interval(model, view);
+const exists = (id) => id === "root" || !!home(data, id) || !!data.groups?.some((g) => g.id === id);
+const title = (id) => model.table.get(id)?.n.name ?? model.spans.get(id)?.name ?? data.name;
+const range = () => selection ?? { start: 0, count: item().length };
+function bounds() {
+  const s = scope();
+  return loop && s ? { start: s.start, end: s.end } : null;
+}
+function publish() {
+  audio.publish(
+    { bpm: data.bpm, nodes: data.nodes.map((n) => ({ id: n.id, mute: solo ? solo !== n.id : n.mute })) },
+    model,
+    bounds(),
+  );
+  pos = audio.pos;
+  wake();
+}
+function storeNow() {
+  if (example) return;
+  try {
+    localStorage.setItem(store, JSON.stringify(data));
+  } catch {
+    say("Autosave unavailable · download a project copy");
+  }
+}
+function update() {
+  if (!exists(view)) {
+    view = "root";
+    loop = false;
+    tracing = false;
+  }
+  if (!exists(solo)) solo = null;
+  if (!exists(previousPart)) previousPart = null;
+  for (let i = pins.length - 1; i >= 0; i--) if (!exists(pins[i])) pins.splice(i, 1);
+  model = compile(data);
+  publish();
+}
+function record(previous, focus = view) {
+  past.push({ data: previous, focus });
+  if (past.length > 120) past.shift();
+  future.length = 0;
+  storeNow();
+  sync();
+}
+function edit(fn) {
+  const prev = structuredClone(data),
+    focus = view;
+  try {
+    fn();
+    update();
+    record(prev, focus);
+    return true;
+  } catch (e) {
+    data = prev;
+    view = focus;
+    update();
+    sync();
+    say(e.message);
+    return false;
+  }
+}
+function undo(a, b) {
+  arranged = false;
+  if (!a.length) return;
+  b.push({ data, focus: view });
+  const entry = a.pop();
+  data = entry.data;
+  view = entry.focus;
+  tracing = false;
+  clear();
+  update();
+  sync();
+  storeNow();
+}
+function play() {
+  if (audio.playing) audio.stop();
+  else if (data.nodes.length) audio.play();
+  else say("Start a part to play");
+  wake();
+}
+function cue(id = view) {
+  const s = scope(id);
+  if (loop && s?.id !== scope()?.id) {
+    loop = false;
+    publish();
+  }
+  audio.play(s?.start ?? 0);
+  wake();
+}
+function listen(hit, id = view) {
+  if (hit) audio.single({ ...hit, i: id, len: hit.len / 16 });
+}
+function audition(a = item()) {
+  const events = a.slots.flatMap((h, k) => (h ? [{ ...h, i: a.n.id, t: k / 16, len: h.len / 16 }] : []));
+  audio.preview(events);
+}
+function say(s) {
+  toast = s;
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    toast = "";
+    hints();
+  }, 2500);
+  hints();
+}
+function clear() {
+  selection = orbit = choice = drag = hover = transition = travel = null;
+  cursor = 0;
+  paths = emptyPath();
+  trail = [];
+  held = null;
+  locked = false;
+  clearDwell();
+  slicing = false;
+  clearTimeout(previewTimer);
+  wheel.close();
+}
+function go(id, back = false) {
+  toast = "";
+  if (!exists(id) || view === id) return;
+  const old = [...nodes, ...moons.filter((o) => o.role !== "Sound")];
+  if (!back) {
+    stack.push({ id: view, tracing, held, cursor, locked, paths: structuredClone(paths), trail: [...trail] });
+  }
+  const wasLocked = locked;
+  const landing =
+    tracing && item()
+      ? traceStep(model, view, held ?? cursor)
+          .get(id)
+          ?.values()
+          .next().value
+      : null;
+  clear();
+  if (item()) previousPart = view;
+  view = id;
+  if (!item()) tracing = false;
+  if (tracing && item()) {
+    held = cursor = landing ?? 0;
+    locked = wasLocked && landing != null;
+  }
+  if (back) {
+    locked = back.locked;
+    tracing = back.tracing;
+    paths = back.paths;
+    held = back.held;
+    cursor = back.cursor;
+    trail = back.trail;
+  }
+  if (view === "root") loop = false;
+  if (solo) solo = item()?.n.id ?? null;
+  if (loop && scope() && (pos < scope().start || pos >= scope().end)) audio.seek(scope().start);
+  publish();
+  if (!matchMedia("(prefers-reduced-motion:reduce)").matches && old.length) {
+    transition = { old, start: performance.now(), navigate: true };
+  }
+  sync();
+}
+function up() {
+  if (arranged) {
+    arranged = false;
+    sync();
+    return;
+  }
+
+  if (!drag && !selection && !slicing && trail.length) {
+    collapse(trail.at(-1));
+    return;
+  }
+  if (selection || slicing || drag) {
+    toast = "";
+    if (drag?.prev) {
+      data = drag.prev;
+      update();
+    }
+    clear();
+    sync();
+    return;
+  }
+  while (stack.length) {
+    const previous = stack.pop();
+    if (exists(previous.id) && previous.id !== view) {
+      go(previous.id, previous);
+      return;
+    }
+  }
+  if (tracing) {
+    trace();
+    return;
+  }
+  if (view !== "root") {
+    go(ancestor(), { paths: emptyPath(), held: null, tracing: false, cursor: 0, trail: [] });
+  }
+}
+function pin(id) {
+  if (!model.table.has(id)) return;
+  const k = pins.indexOf(id);
+  if (k >= 0) pins.splice(k, 1);
+  else {
+    if (pins.length === 3) pins.shift();
+    pins.push(id);
+  }
+  say(title(id) + (k >= 0 ? " · Unpinned" : " · Pinned"));
+  sync();
+}
+function roots() {
+  return neighborhood(data, model, view, tracing, pins.slice(0, -1));
+}
+function branch(side, folder) {
+  const path = paths[side];
+  if (folder) {
+    path.push(folder.id);
+    trail.push(side);
+  } else {
+    path.pop();
+    const i = trail.lastIndexOf(side);
+    if (i >= 0) trail.splice(i, 1);
+  }
+  const old = nodes.slice();
+  if (!drag && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+    transition = { old, start: performance.now(), branch: side, anchor: folder ?? old[0] };
+  }
+  hover = null;
+  sync();
+}
+function collapse(side) {
+  branch(side, null);
+}
+function scene() {
+  const tree = roots();
+  const sides = {};
+  for (const side of ["left", "right"]) {
+    const { list } = descend(tree[side], paths[side]);
+    sides[side] = list.map((v) => ({ ...v, side }));
+  }
+  return sides;
+}
+function branchLabels() {
+  const tree = roots();
+  for (const side of ["left", "right"]) {
+    const el = $(side);
+    el.replaceChildren();
+    if (arranged) continue;
+    const { parents } = descend(tree[side], paths[side]);
+    if (parents.length) {
+      const p = parents.at(-1);
+      button(el, "‹  " + p.name + "  ·  " + p.members.length, () => collapse(side));
+    } else if (tracing && item() && tree[side].length) {
+      const count = tree[side].reduce((n, t) => n + (t.members?.length ?? 1), 0);
+      info(el, (side === "left" ? "Sources" : "Uses") + "  ·  " + count);
+    }
+  }
+}
+function clearDwell() {
+  if (dwell) clearTimeout(dwell.timer);
+  dwell = null;
+}
+function branchUnderPointer(p) {
+  const folder = nodes.find((o) => o.folder && dist(o, p) < o.r + 9);
+  if (folder?.id !== dwell?.id) {
+    clearDwell();
+    if (folder) {
+      dwell = {
+        id: folder.id,
+        timer: setTimeout(() => {
+          if (drag?.type === "pull") {
+            drag.branchAt = drag.p;
+            branch(folder.side, folder);
+            clearDwell();
+          }
+        }, 410),
+      };
+    }
+  }
+  return folder;
+}
+function layout() {
+  moons = contextMoons(model, view, pins.at(-1), previousPart, W, H);
+  const y = H * 0.512,
+    r = Math.min((H - 194) * 0.411, W * 0.193, 335);
+  const a = [{ id: view, x: W * 0.5, y, r, bend: bends[view] ?? 0, main: true }];
+  const { left, right } = scene();
+  for (const [j, group] of [left, right].entries()) {
+    const occupied = moons.filter((o) => o.x > W / 2 === !!j);
+    const start = occupied.find((o) => o.y < H / 2),
+      end = occupied.find((o) => o.y > H / 2);
+    const top = start ? start.y + start.r + 14 : 105,
+      bottom = end ? end.y - end.r - 16 : H - 51;
+    const H0 = bottom - top;
+    group.forEach((v, i) => {
+      const k = view + "/" + v.id,
+        t = (i + 0.5) / group.length;
+      const x =
+        W *
+        (v.folder
+          ? j
+            ? 0.801
+            : 0.199
+          : j
+            ? 0.838 - 0.082 * Math.abs(t - 0.5)
+            : 0.16 + 0.06 * Math.abs(t - 0.5));
+      const radius = clamp(
+        Math.min(W * 0.06, (H0 / group.length - (v.folder ? 8 : 35)) * 0.44) * (sizes[k] ?? 1),
+        15,
+        96,
+      );
+      a.push({
+        ...v,
+        x: places[k] ? places[k].x * W : x,
+        y: places[k] ? places[k].y * H : top + t * H0 - (v.folder ? 0 : 15),
+        r: radius,
+      });
+    });
+  }
+  for (const o of a) {
+    const part = model.table.get(o.id);
+    o.color = o.folder
+      ? mint
+      : part
+        ? tint(part.n.voice)
+        : o.id === "root" || model.spans.get(o.id)?.children
+          ? gold
+          : hues[model.sections.findIndex((s) => s.id === o.id) % 6];
+  }
+  return a;
+}
+function wake() {
+  if (!frame) frame = requestAnimationFrame(paint);
+}
+function resize() {
+  wheel.refresh();
+  W = innerWidth;
+  H = innerHeight;
+  const d = Math.min(2, devicePixelRatio);
+  for (const el of [sky, $("grain")]) {
+    el.width = W * d;
+    el.height = H * d;
+    el.style.width = W + "px";
+    el.style.height = H + "px";
+    el.getContext("2d").scale(d, d);
+  }
+  backdrop(W, H);
+  wake();
+}
+function paint(t) {
+  frame = 0;
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  $("pos").textContent = String(1 + Math.floor(pos)).padStart(2, "0") + "." + (1 + (Math.floor(pos * 4) % 4));
+  $("symbol").setAttribute("d", audio.playing ? "M4 2H7V16H4ZM11 2H14V16H11Z" : "M4 2 L16 9 L4 16Z");
+  if (!data.sections.length) {
+    document.body.classList.remove("pulling");
+    moons = [];
+    nodes = welcome(W, H);
+    return;
+  }
+  if (arranged) {
+    cells = arrange({ model, pos, hover }, W, H);
+    if (audio.playing) wake();
+    return;
+  }
+  if (travel) {
+    const k = clamp((t - travel.start) / 650);
+    bends[view] = mix(travel.from, travel.to, k * k * (3 - 2 * k));
+    if (k === 1) travel = null;
+  }
+  nodes = layout();
+  if (transition) {
+    let k = clamp((t - transition.start) / 480);
+    k = k * k * (3 - 2 * k);
+    for (const n of nodes) {
+      const from = transition.old.find((o) => o.id === n.id) ?? transition.anchor ?? transition.old[0];
+      if (!from) continue;
+      for (const prop of ["x", "y", "r"]) n[prop] = mix(from[prop], n[prop], k);
+      n.bend = mix(from.bend ?? 0, n.bend ?? 0, k);
+    }
+    if (transition.navigate) {
+      for (const moon of moons) {
+        if (moon.role === "Sound") continue;
+        const old =
+          transition.old.find((o) => o.id === moon.id && o.corner) ??
+          transition.old.find((o) => o.id === moon.id);
+        if (!old) continue;
+        for (const key of ["x", "y", "r", "bend"]) moon[key] = mix(old[key] ?? 0, moon[key] ?? 0, k);
+        moon.fade = k;
+      }
+    }
+    if (k === 1) transition = null;
+  }
+  const main = nodes[0];
+  geo = dial(main);
+  const layerName = sec() && !item() ? descend(roots().right, paths.right).parents.at(-1)?.name : null;
+  document.body.classList.toggle("pulling", drag?.type === "pull");
+  const state = {
+    layers: sec() && !item() ? nodes.filter((n) => n.side === "right") : null,
+    held: held ?? cursor,
+    locked,
+    layerName,
+    solo,
+    view,
+    just,
+    tracing,
+    marks: tracing && item() ? traceStep(model, view, held ?? cursor) : null,
+    model,
+    data,
+    hover,
+    selection,
+    axis: axis(),
+    playing: audio.playing,
+    pos,
+    cursor,
+    base,
+  };
+  for (const o of nodes.slice(1)) {
+    const primary =
+      !tracing ||
+      !item() ||
+      inputs(item().n).includes(o.id) ||
+      inputs(model.table.get(o.id)?.n).includes(view);
+    if (o.folder) branchWire(main, o, geo, state, true);
+    else if (primary) connection(main, o, geo, state);
+    else {
+      const hasPath = nodes.some(
+        (x) =>
+          x.side === o.side &&
+          (o.side === "left"
+            ? inputs(model.table.get(x.id)?.n).includes(o.id)
+            : inputs(model.table.get(o.id)?.n).includes(x.id)),
+      );
+      if (!hasPath) branchWire(main, o, geo, state, true);
+    }
+    if (tracing && item() && !o.folder) {
+      for (const source of inputs(model.table.get(o.id)?.n)) {
+        const other = nodes.find((t) => t.id === source && !t.main && o.side === t.side);
+        if (other) beside(other, o, state);
+      }
+    }
+  }
+  for (const o of nodes.slice(1)) {
+    if (o.folder) drawBranch(o, state);
+    else draw(o, dial(o), state);
+  }
+  draw(main, geo, state, true);
+  for (const o of moons) drawMoon(o, state);
+  if (drag?.type === "pull") {
+    if (!orbit) curl(geo, state, drag.p, drag.grab);
+    else targetRing(orbit, choice);
+  }
+  if (audio.playing || travel || transition) wake();
+}
+function button(el, name, fn, cls = "") {
+  const b = document.createElement("button");
+  b.textContent = name;
+  b.className = cls;
+  b.onclick = () => {
+    b.blur();
+    try {
+      fn();
+    } catch (e) {
+      say(e.message);
+    }
+  };
+  el.append(b);
+  return b;
+}
+function info(el, t) {
+  const s = document.createElement("span");
+  s.className = "info";
+  s.textContent = t;
+  el.append(s);
+}
+const wheel = radialMenu($("orbit-menu"), say);
+function doOnce(label, key, run, color, detail) {
+  return action(
+    label,
+    key,
+    () => {
+      wheel.close();
+      run();
+    },
+    color,
+    detail,
+  );
+}
+function adjust(label, key, run, color) {
+  return action(
+    label,
+    key,
+    () => {
+      run();
+      wheel.refresh();
+    },
+    color,
+  );
+}
+function rename() {
+  wheel.push(() => ({
+    title: "Name",
+    caption: "Rename",
+    items: [],
+    field: {
+      value: title(view),
+      save: (name) =>
+        edit(() => {
+          (item()?.n ?? sec() ?? group() ?? data).name = name;
+        }),
+    },
+  }));
+}
+function voices(target = null) {
+  wheel.push(() => ({
+    caption: target ? "Change sound" : "New part",
+    title: target ? title(target) : (sec()?.name ?? "Choose a sound"),
+    items: instruments.map((v, i) =>
+      doOnce(
+        v.name,
+        null,
+        () => {
+          if (target) edit(() => (model.table.get(target).n.voice = i));
+          else newPart(i);
+        },
+        tint(i),
+        v.name,
+      ),
+    ),
+  }));
+}
+function soundMenu(id, at) {
+  wheel.push(() => {
+    const a = model.table.get(id),
+      n = a.n;
+    return {
+      caption: instruments[n.voice].name,
+      title: n.name,
+      items: [
+        action("Change sound", "v", () => voices(id), tint(n.voice)),
+        doOnce("Hear", "h", () => audition(a), mint),
+        adjust("Volume +", "=", () => edit(() => (n.level = clamp(n.level + 0.1, 0, 1.5))), gold),
+        adjust(
+          solo === id ? "Unsolo" : "Solo",
+          "s",
+          () => {
+            solo = solo === id ? null : id;
+            publish();
+            sync();
+          },
+          solo === id ? mint : null,
+        ),
+        adjust(n.mute ? "Unmute" : "Mute", "m", () => edit(() => (n.mute = !n.mute)), n.mute ? gold : null),
+        adjust("Volume −", "-", () => edit(() => (n.level = clamp(n.level - 0.1, 0, 1.5))), gold),
+        doOnce("Play here", "p", () => cue(id), mint),
+        id !== view && doOnce("Open part", "o", () => go(id)),
+      ]
+        .filter(Boolean)
+        .map((a) => (a.name.startsWith("Volume") ? { ...a, detail: Math.round(n.level * 100) + "%" } : a)),
+    };
+  }, at);
+}
+function removeView() {
+  const id = view,
+    to = ancestor();
+  if (
+    edit(() => {
+      if (!item()) forget(data, model, id);
+      remove(data, id);
+      view = exists(to) ? to : "root";
+    })
+  ) {
+    clear();
+    sync();
+  }
+}
+function more() {
+  wheel.push(() => {
+    const a = item(),
+      n = a?.n;
+    return {
+      title: title(view),
+      caption: "Edit",
+      items: [
+        action("Rename", "r", rename, gold),
+        n && action("Link to…", "c", () => destinations(false), mint),
+        n && adjust("Shift +1", "d", () => edit(() => (n.phase = mod(n.phase + 1, a.length)))),
+        n?.input && adjust("Pitch +1", "w", () => edit(() => (n.shift = clamp((n.shift ?? 0) + 1, -36, 36)))),
+        n?.input &&
+          doOnce("Detach", "x", () => edit(() => detach(n, a)), gold, "Keep the notes, release the links"),
+        n?.accents && doOnce("Clear dynamics", "y", () => edit(() => delete n.accents)),
+        !n && adjust("Later", "d", () => reorder(1)),
+        !group() && doOnce("Remove", "delete", removeView, "#ffa697"),
+        !n && adjust("Earlier", "a", () => reorder(-1)),
+        n?.input && adjust("Pitch −1", "s", () => edit(() => (n.shift = clamp((n.shift ?? 0) - 1, -36, 36)))),
+        n && adjust("Shift −1", "a", () => edit(() => (n.phase = mod(n.phase - 1, a.length)))),
+        n && doOnce(pins.includes(view) ? "Unpin" : "Pin", "p", () => pin(view), mint),
+      ],
+    };
+  });
+}
+function files() {
+  wheel.push(() => ({
+    title: data.name,
+    caption: "Project",
+    items: [
+      doOnce("New blank", "n", () => replace(blank()), gold),
+      doOnce("Open JSON", "o", () => $("load").click()),
+      doOnce(
+        "Save JSON",
+        "s",
+        () => saveFile(new Blob([JSON.stringify(data)], { type: "application/json" }), data.name + ".json"),
+        mint,
+      ),
+      doOnce("Export WAV", "w", wav, mint),
+      doOnce("Tidelines", "t", () => replace(tidelines())),
+      doOnce("Confluence", "c", () => replace(confluence(seed))),
+      doOnce("Crossings", "x", () => replace(structuredClone(seed))),
+    ],
+  }));
+}
+function chooseTarget(n) {
+  wheel.push(() => ({
+    title: n.name,
+    caption: "Combine",
+    items: options(n).map((opt) =>
+      doOnce(opt.name, opt.mode[0], () => link(opt.mode, n), opt.color, explains[opt.mode]),
+    ),
+  }));
+}
+function combine() {
+  const candidates = data.sections.filter((s) => s.parts.some((id) => id !== view));
+  if (!candidates.length) return say("Pull out a fragment or add a second part first");
+  const parts = (s) =>
+    wheel.push(() => ({
+      title: s.name,
+      caption: "Choose a part",
+      items: s.parts
+        .filter((id) => id !== view)
+        .map((id) => {
+          const n = model.table.get(id).n;
+          return action(
+            n.name,
+            null,
+            () => chooseTarget(n),
+            tint(n.voice),
+            n.name + " · " + instruments[n.voice].name,
+          );
+        }),
+    }));
+  if (candidates.length === 1) return parts(candidates[0]);
+  wheel.push(() => ({
+    title: "Combine with",
+    caption: "Choose a section",
+    items: candidates.map((s) => action(s.name, null, () => parts(s), s === sec() ? gold : null, s.name)),
+  }));
+}
+function destinations(slice) {
+  wheel.push(() => ({
+    title: slice ? "Place fragment" : "Link this part",
+    caption: "Destination",
+    items: [
+      doOnce("New section", "n", () => link(slice ? "slice" : "link", null, null), mint),
+      ...data.sections.map((s) =>
+        doOnce(
+          s.name,
+          null,
+          () => link(slice ? "slice" : "link", null, s),
+          s === sec() ? gold : null,
+          s.name,
+        ),
+      ),
+    ],
+  }));
+}
+function actionPage() {
+  const a = item(),
+    n = a?.n;
+  const unroll = doOnce(bends[view] ? "Curl" : "Unroll", "u", fold, gold);
+  const slice = doOnce(slicing ? "End slice" : "Slice", "s", sliceMode, gold, "Sweep an interval, then pull");
+  const addPart = action("＋ Part", "p", () => voices(), mint);
+  const addSpan = doOnce("＋ Section", "a", () => addSection(), mint);
+  const back = doOnce("‹ Back", "b", up);
+  const changeName = action("Rename", "r", rename);
+  const tools = action("More…", "m", more);
+  const here = doOnce("Play here", "h", () => cue(), mint);
+  if (arranged) {
+    return {
+      title: data.name,
+      caption: "Arrange",
+      items: [doOnce("Back to orbits", "b", up), addPart, action("Project", "f", files)],
+    };
+  }
+  if (!data.sections.length) {
+    return {
+      title: "Begin",
+      caption: "Open Score",
+      items: [
+        action("Instrument", "p", () => voices(), mint, "Choose a sound"),
+        doOnce("Section", "a", () => addSection(), gold, "Begin with a section"),
+        doOnce("Tidelines", "t", () => replace(tidelines()), "#bea5ff", "Explore Tidelines"),
+      ],
+    };
+  }
+  if (selection) {
+    return {
+      title: description(),
+      caption: "Selection",
+      items: [
+        doOnce("Pull out", "p", () => (n ? link() : extract()), gold),
+        n && doOnce("Reverse", "r", () => link("reverse"), "#ffad91"),
+        n && doOnce("Octave ↑", "o", () => link("slice", null, sec(), 12)),
+        n && action("Combine…", "c", combine, mint),
+        n && action("To section…", "a", () => destinations(true)),
+        doOnce("Cancel", "x", up),
+        unroll,
+      ],
+    };
+  }
+  if (n) {
+    const resizable = !["chain", "link"].includes(n.input?.mode);
+    return {
+      title: n.name,
+      caption: a.length + " steps",
+      fixed: true,
+      items: [
+        action(instruments[n.voice].name, "v", () => voices(view), tint(n.voice), "Change sound"),
+        addPart,
+        resizable && adjust("Step +", "=", () => changeLength(1)),
+        action("Combine…", "c", combine, mint),
+        doOnce(tracing ? "End trace" : "Trace", "t", trace, tracing ? gold : mint),
+        n.input && doOnce("Inherit", "i", () => edit(() => editSlot(a, cursor, undefined))),
+        unroll,
+        tools,
+        back,
+        resizable && adjust("Step −", "-", () => changeLength(-1)),
+        action("Listen…", "h", () => soundMenu(view), tint(n.voice), "Hear, mute, solo or mix"),
+        slice,
+      ],
+    };
+  }
+  if (group()) {
+    return {
+      title: title(view),
+      caption: "Passage",
+      fixed: true,
+      items: [
+        addPart,
+        addSpan,
+        null,
+        doOnce("Repeat linked", "r", repeatPassage, mint),
+        here,
+        unroll,
+        tools,
+        back,
+        doOnce("Ungroup", "g", openPassage),
+        slice,
+      ],
+    };
+  }
+  if (sec()) {
+    return {
+      title: sec().name,
+      caption: sec().bars + (sec().bars === 1 ? " bar" : " bars"),
+      items: [
+        addPart,
+        addSpan,
+        adjust("Bar +", "=", () => edit(() => (sec().bars = clamp(sec().bars + 1, 1, 32)))),
+        doOnce("Repeat linked", "r", () => addSection(true), mint),
+        here,
+        unroll,
+        tools,
+        back,
+        adjust("Bar −", "-", () => edit(() => (sec().bars = clamp(sec().bars - 1, 1, 32)))),
+        slice,
+      ],
+    };
+  }
+  return { title: data.name, caption: "Score", items: [addSpan, addPart, here, unroll, changeName, slice] };
+}
+function actions(at) {
+  if (drag || travel || transition) return;
+  wheel.push(actionPage, at ?? (!arranged && data.sections.length ? geo?.box : undefined));
+}
+function addSection(copy = false) {
+  let id;
+  if (
+    edit(() => {
+      id = (copy ? duplicate(data, sec()) : section(data)).id;
+    })
+  )
+    go(id);
+}
+function newPart(i) {
+  arranged = false;
+  let id;
+  if (
+    edit(() => {
+      const first = group() && model.sections.find((x) => x.start === scope().start);
+      const s = sec() ?? (first ? home(data, first.id) : data.sections.at(-1)) ?? section(data);
+      id = make(data, s, i).id;
+    })
+  ) {
+    go(id);
+    listen(note(drums(i) ? [36, 50, 42, 0, 0, 53][i] : mid(i)));
+  }
+}
+function changeLength(delta) {
+  edit(() => {
+    const a = item(),
+      p = a.n;
+    if (p.input?.mode === "link" || p.input?.mode === "chain") {
+      throw Error("Detach to resize a linked copy or chain");
+    }
+    if (p.input) p.input.count = clamp(p.input.count + delta, 1, 128);
+    else p.length = clamp(p.length + delta, 1, 128);
+    cursor = mod(cursor, p.input?.count ?? p.length);
+  });
+}
+function reorder(delta) {
+  edit(() => moveSpan(data, model, view, delta));
+}
+function openPassage() {
+  const parent = ancestor();
+  if (
+    edit(() => {
+      ungroup(data, model, view);
+      view = parent;
+    })
+  ) {
+    clear();
+    view = parent;
+    if (view === "root") loop = false;
+    publish();
+    sync();
+  }
+}
+function repeatPassage() {
+  let copy;
+  if (edit(() => (copy = reprise(data, scope())))) go(copy.id);
+}
+function saveFile(blob, name) {
+  const a = document.createElement("a");
+  a.download = name;
+  a.href = URL.createObjectURL(blob);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4500);
+}
+function replace(d) {
+  arranged = false;
+  compile(d);
+  tracing = false;
+  audio.stop();
+  view = "root";
+  loop = false;
+  solo = null;
+  stack.length = 0;
+  pins.length = 0;
+  previousPart = null;
+  clear();
+  edit(() => (data = d));
+  audio.seek(0);
+}
+function wav() {
+  if (!data.nodes.length) return say("Add a sound first");
+  say("Rendering…");
+  audio.export((blob) => {
+    if (blob) saveFile(blob, data.name + ".wav");
+  });
+}
+$("load").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    if (f.size > 4000000) throw Error("Project too large");
+    replace(JSON.parse(await f.text()));
+  } catch (err) {
+    say(err.message);
+  }
+  e.target.value = "";
+};
+
+function fold() {
+  if (!view || travel || drag || !data.sections.length) return;
+  const from = bends[view] ?? 0;
+  hover = null;
+  travel = { start: performance.now(), from, to: from > 0.5 ? 0 : 1 };
+  sync();
+}
+function link(mode = "slice", target = null, destination = sec(), shift = 0, where = null) {
+  const a = item().n;
+  let id;
+  if (
+    edit(() => {
+      const s = destination ?? section(data);
+      id = derive(data, s, recipe(a, range(), mode, target), target?.voice, shift).id;
+    })
+  ) {
+    clear();
+    just = id;
+    const tree = roots();
+    paths.right = pathTo(tree.right, id);
+    trail = paths.right.map(() => "right");
+    if (where) {
+      const free = { x: clamp(where.x, 90, W - 90), y: clamp(where.y, 161, H - 178) };
+      placeDrop(id, free);
+    }
+    if (destination !== sec() || mode === "link") go(id);
+    else {
+      if (where && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+        transition = { old: [...nodes, { id, ...where, r: 61 }], start: performance.now() };
+      }
+      sync();
+      if (!audio.playing) audition(model.table.get(id));
+      say("Created " + title(id) + " · click its circle to edit · drag the gold ends to trim");
+    }
+  }
+}
+function options(b) {
+  const list = [
+    ["Stack", "stack", mint, 0],
+    ["Reverse", "reverse", "#ffad91", 1],
+    ["Weave", "weave", gold, 3],
+    ["Meet", "meet", "#9dcefe", 2],
+    ["Chain", "chain", "#d4a9ff", 4],
+  ];
+  return list.flatMap(([name, mode, color, slot]) => {
+    if (mode === "chain" && range().count + model.table.get(b.id).length > 128) return [];
+    const n = { id: view, input: recipe(item().n, range(), mode, b), notes: {}, phase: 0, voice: b.voice };
+    const preview = resolve(n, model.table);
+    if (mode === "meet" && !preview.slots.some(Boolean)) return [];
+    return [{ name, mode, color, slot, preview, target: b }];
+  });
+}
+const explains = {
+  stack: "Sound both together",
+  weave: "Fill rests from the other cycle",
+  chain: "Play the other cycle next",
+  meet: "Keep only simultaneous attacks",
+  reverse: "Reverse through the other voice",
+};
+function orbitFor(o) {
+  const b = model.table.get(o.id).n;
+  const radius = o.r + 52;
+  const center = o.corner
+    ? { x: clamp(o.x, radius + 32, W - radius - 32), y: clamp(o.y, radius + 80, H - radius - 52) }
+    : o;
+  const choices = options(b).map((c) => ({
+    ...c,
+    ...radial(center, (c.slot - 1) / 4, c.slot ? radius : 0),
+    r: c.slot ? 29 : o.r,
+  }));
+  return { node: { ...o, ...center }, radius, choices };
+}
+function clearChoice() {
+  clearTimeout(previewTimer);
+  orbit = choice = null;
+}
+function previewAt(opt) {
+  if (choice === opt) return;
+  choice = opt;
+  clearTimeout(previewTimer);
+  if (opt) {
+    previewTimer = setTimeout(() => {
+      const events = opt.preview.slots.flatMap((v, k) =>
+        v ? [{ ...v, t: k / 16, i: opt.target.id, len: v.len / 16 }] : [],
+      );
+      audio.preview(events.filter((h) => h.t < 1));
+    }, 270);
+  }
+}
+function trace() {
+  tracing = !tracing;
+  paths = emptyPath();
+  trail = [];
+  locked = false;
+  held = tracing ? cursor : null;
+  hover = null;
+  sync();
+}
+function sync() {
+  $("undo").disabled = !past.length;
+  $("redo").disabled = !future.length;
+  $("loop").setAttribute("aria-pressed", !!loop);
+  $("bpm").value = data.bpm;
+  $("arrange").textContent = arranged ? "Return" : "Arrange";
+  $("arrange").disabled = !data.sections.length;
+  branchLabels();
+  const bc = $("crumb");
+  bc.replaceChildren();
+  if (arranged) {
+    hints();
+    wake();
+    return;
+  }
+  if (data.sections.length) {
+    button(bc, "‹", up);
+    button(bc, data.name, () => go("root"));
+    const lineage = [];
+    for (let id = scope()?.id; id && id !== "root"; id = model.parent.get(id)) {
+      if (model.spans.get(id).children) lineage.unshift(id);
+    }
+    for (const id of lineage) {
+      bc.append(" › ");
+      button(bc, title(id), () => go(id));
+    }
+    if (sec()) {
+      bc.append(" › ");
+      button(bc, sec().name, () => go(sec().id));
+    }
+    if (item()) {
+      bc.append(" › ");
+      button(bc, item().n.name, rename);
+    }
+  }
+  hints();
+  wake();
+}
+function hints() {
+  let t = example
+    ? "Click a sound to start · File saves a JSON copy"
+    : "Click a sound to start · Your sketch saves in this browser";
+  if (data.sections.length) t = "Click to enter   ·   Shift-click to cue   ·   Tab pins   ·   Space plays";
+  if (item()) {
+    t = "Play A–K  ·  Z/X octave  ·  Right-click erase  ·  Shift-drag to borrow  ·  Tab pins";
+  }
+  if (tracing && item()) {
+    t = "Inputs on the left · descendants on the right · point at a step to trace · Trace to return";
+  }
+  if (hover?.preview && hover.step !== undefined && item()) {
+    const step = hover.step;
+    if (item().slots[step]) {
+      t = "Step " + (step + 1) + " · Drag to tune · Wheel velocity · Right-click rest · Shift-drag to borrow";
+    }
+  }
+  if (hover?.edge) t = "Drag this handle to trim " + title(hover.edge.id);
+  else if (hover?.id && hover.id !== view) {
+    t = title(hover.id) + "  ·  Click to open  ·  Drag to move  ·  Tab to pin";
+  }
+  if (tracing && item()) {
+    t =
+      (locked ? "Held step " : "Step ") +
+      ((held ?? cursor) + 1) +
+      (locked ? " · Click to release" : " · Click to hold") +
+      " · Click a cluster to open · Esc returns";
+  }
+  if (tracing && hover?.r && !hover.folder) {
+    t = title(hover.id) + " · Click to follow    Shift-click to cue section";
+  }
+  if (hover?.folder) t = hover.name + " · " + hover.members.length + " parts · Click to open this branch";
+  if (!item() && !arranged && data.sections.length && (!hover?.r || hover?.lane)) {
+    t = "Click to enter   ·   Shift-drag across " + axis().unit + "s to pull out   ·   Space plays";
+  }
+  if (slicing) t = "Sweep across " + axis().unit + "s, then drag the lit interval into space";
+  if (selection) {
+    t =
+      description() +
+      (item()
+        ? "   ·   Drag the gold interval into space or onto another part"
+        : "   ·   Drag the gold interval into space to give it a ring of its own");
+  }
+  if (drag?.type === "select") {
+    t = description() + "   ·   Pull into the sky or release to keep the selection";
+  }
+  if (drag?.type === "pull" && !item()) t = "Release in the sky   ·   Keep the music in place";
+  if (drag?.type === "pull" && item()) {
+    t = dwell
+      ? "Hold to open this group"
+      : choice
+        ? choice.name + "  ·  " + explains[choice.mode] + "  ·  Release to keep"
+        : "Release on empty sky for a linked cycle  ·  Approach another part to combine";
+  }
+  if (arranged) {
+    t = hover?.cell ? title(hover.id) + " · Click to enter" : "Click a region to edit it  ·  Esc returns";
+  }
+  if (hover?.corner && !drag) {
+    const o = hover;
+    t =
+      o.role === "Sound"
+        ? "Click for sound, audition and mix"
+        : o.bar !== undefined
+          ? title(o.target) +
+            "   ·   Bar " +
+            (o.bar + 1) +
+            "   ·   Click to enter   ·   Shift-click to play from here"
+          : title(o.id) + "   ·   Click to open   ·   Shift-click to cue";
+  }
+  if (!data.sections.length) t = "Start with a section or a sound   ·   Q for all choices";
+  if (hover?.hub) t = "Click for actions   ·   Shift-click to listen";
+  if (
+    !arranged &&
+    data.sections.length &&
+    !drag &&
+    !hover?.corner &&
+    !hover?.hub &&
+    !hover?.r &&
+    !item() &&
+    !selection &&
+    !slicing
+  ) {
+    t = "Center or Q for actions  ·  Shift-drag across " + axis().unit + "s  ·  Space plays";
+  }
+  $("hints").textContent = toast || t;
+}
+function hit(p) {
+  if (arranged) {
+    const cell = cells.find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+    return cell ? { cell, id: cell.id } : null;
+  }
+  const moon = moonAt(moons, model, p);
+  if (moon) return moon;
+  for (const o of nodes.slice().reverse()) {
+    if (o.main) continue;
+    if (!data.sections.length) {
+      const tx = o.section ? o.x : o.x + (o.x > W / 2 ? 95 : -95);
+      if (
+        dist(o, p) <= o.r ||
+        (Math.abs(p.x - tx) < 45 && Math.abs(p.y - (o.section ? o.y - 56 : o.y)) < 14)
+      ) {
+        return o;
+      }
+      continue;
+    }
+    if (o.folder) {
+      const dx = (p.x - o.x) * (o.side === "right" ? 1 : -1);
+      if (dist(o, p) < o.r + 7 || (dx >= o.r && dx < o.r + 150 && Math.abs(p.y - o.y) < 23)) return o;
+      continue;
+    }
+    if (dist(o, p) <= o.r + 7 || (o.id && Math.abs(p.x - o.x) < 65 && Math.abs(p.y - o.y - o.r - 20) < 23)) {
+      return o;
+    }
+  }
+  if (!geo || !data.sections.length) return null;
+  if (item() && !tracing && !selection && !slicing) {
+    const length = item().length;
+    for (const o of nodes.slice(1)) {
+      const n = model.table.get(o.id)?.n,
+        a = n?.input;
+      if (a?.a !== view || a.mode === "link") continue;
+      if (a.count > length || (geo.amount && a.start + a.count > length)) continue;
+      for (const side of [0, 1]) {
+        const t = (a.start - (geo.amount ? 0 : 0.5) + side * a.count) / length;
+        if (dist(p, geo.point(t, 1 + 5 / geo.half)) < 11) return { id: view, edge: n, side, t };
+      }
+    }
+  }
+  const { t, z } = geo.invert(p),
+    u = clamp(t, 0, 0.99999);
+  if (!geo.amount && dist(p, geo.box) < geo.box.r * 0.33) return { id: view, hub: true };
+  if (t < -0.008 || t > 1.008 || Math.abs(z) > 1.32) return null;
+  if (item()) {
+    return {
+      id: view,
+      t,
+      z,
+      preview: noteAt(z),
+      step: geo.amount
+        ? clamp(Math.floor(u * item().length + 0.2), 0, item().length - 1)
+        : mod(Math.round(t * item().length), item().length),
+    };
+  }
+  if (sec()) {
+    const lanes = nodes.filter((n) => n.side === "right");
+    const row = lanes[clamp(Math.floor(((1 - z) * lanes.length) / 2), 0, lanes.length - 1)];
+    return row?.folder ? { ...row, lane: row.id } : { id: row?.id ?? view, lane: row?.id };
+  }
+  return { id: scope().children[axis().index(u)]?.id ?? view };
+}
+const point = (e) => ({ x: e.clientX, y: e.clientY });
+function noteAt(z, old) {
+  const a = item(),
+    i = a.n.voice;
+  if (drums(i)) return note(old?.notes[0] ?? [36, 50, 42, 0, 0, 53][i], clamp((z + 0.79) / 1.65, 0.08, 1), 1);
+  const pitch = clamp(Math.round((base[view] ?? mid(i)) + ((z + 0.86) * 24) / 1.72), 18, 106);
+  return old
+    ? { ...old, notes: old.notes.map((k) => clamp(pitch + k - old.notes[0], 12, 112)) }
+    : note(pitch);
+}
+function setNote(i, n) {
+  editSlot(item(), i, n);
+  update();
+}
+function sliceMode() {
+  tracing = false;
+  slicing = !slicing;
+  sync();
+}
+function description() {
+  const { unit } = axis();
+  return selection.count + " " + unit + (selection.count === 1 ? "" : "s");
+}
+function selected(step) {
+  return selection && mod(step - selection.start, axis().length) < selection.count;
+}
+function outside(p, margin) {
+  const b = geo.box;
+  return geo.amount
+    ? Math.abs(p.x - b.x) > b.w / 2 + margin || Math.abs(p.y - b.y) > b.h / 2 + margin
+    : dist(p, b) > b.r + margin;
+}
+function placeDrop(id, p) {
+  const targets = layout().slice(1),
+    r = targets.find((n) => n.id === id)?.r ?? 80;
+  const b = geo.box;
+  if (dist(p, b) < b.r + r + 45 || p.y < 100 + r || p.y > H - 145 - r) return;
+  if (Math.abs(p.x - b.x) < b.w / 2 + r + 32 && Math.abs(p.y - b.y) < b.h / 2 + r + 86) return;
+  if ([...targets, ...moons].some((n) => n.id !== id && dist(n, p) < n.r + r + 42)) return;
+  places[view + "/" + id] = { x: p.x / W, y: p.y / H };
+}
+function extract(where) {
+  const { start, count } = selection;
+  const old = nodes.slice(),
+    parent = view;
+  let owner = view,
+    id;
+  if (
+    !edit(() => {
+      if (sec()) {
+        const result = pullBars(data, model, view, start, count);
+        owner = result.group;
+        id = result.chosen;
+        view = owner;
+      } else id = wrap(data, model, view, start, count);
+    })
+  )
+    return;
+  clear();
+  view = owner;
+  just = id;
+  if (parent !== owner) {
+    bends[owner] = bends[parent] ?? 0;
+    old[0] = { ...old[0], id: owner };
+  }
+  const tree = roots();
+  const side = tree.right.some((o) => o.id === id || o.members?.includes(id)) ? "right" : "left";
+  paths[side] = pathTo(tree[side], id);
+  trail = paths[side].map(() => side);
+  if (where) {
+    const free = { x: clamp(where.x, 90, W - 90), y: clamp(where.y, 161, H - 178) };
+    placeDrop(id, free);
+    old.push({ id, ...where, r: 61 });
+  }
+  if (!matchMedia("(prefers-reduced-motion:reduce)").matches) transition = { old, start: performance.now() };
+  publish();
+  sync();
+  say(title(id) + "   ·   Click its ring to enter   ·   The timing stays the same");
+}
+function begin(e, g) {
+  drag = g;
+  sky.setPointerCapture(e.pointerId);
+  hints();
+  wake();
+}
+sky.onpointerdown = (e) => {
+  if (drag || transition || travel) return;
+
+  toast = "";
+  const p = point(e),
+    h = hit(p);
+  if (!data.sections.length) {
+    if (h?.voice !== undefined) newPart(h.voice);
+    else if (h?.section) addSection();
+    else actions(p);
+    return;
+  }
+  if (h?.cell) {
+    if (e.shiftKey) return cue(h.id);
+    arranged = false;
+    if (view === h.id) {
+      hover = null;
+      sync();
+    } else go(h.id);
+    return;
+  }
+  if (h?.corner) {
+    if (h.role === "Sound") return soundMenu(h.id, h);
+    if (e.button === 2) return pin(h.id);
+    if (e.shiftKey) {
+      if (h.bar === undefined) return cue(h.id);
+      if (loop && (h.bar < scope().start || h.bar >= scope().end)) {
+        loop = false;
+        publish();
+        sync();
+      }
+      audio.play(h.bar);
+      return;
+    }
+    if (h.id === view) return actions();
+    go(h.target ?? h.id);
+    return;
+  }
+  if (!h && e.button === 2) return actions(p);
+  if (h?.hub && !e.shiftKey) return actions();
+  if (!h) {
+    if (trail.length && !selection) {
+      collapse(trail.at(-1));
+      return;
+    }
+    clear();
+    tracing = false;
+    sync();
+    return;
+  }
+  if (!arranged && (!h.r || h.lane) && !h.hub && e.button === 0 && (selection || slicing || e.shiftKey)) {
+    const { length, index } = axis();
+    const t = clamp(geo.invert(p).t);
+    const step = h.step ?? index(t);
+    if (selected(step) && !e.shiftKey) {
+      begin(e, { type: "pull", grab: p, p });
+    } else if (slicing || e.shiftKey) {
+      hover = null;
+      selection = cut(step, 0, length);
+      begin(e, { type: "select", anchor: step, last: t, turn: 0, grab: p, rim: p, origin: t });
+    } else {
+      selection = null;
+      sync();
+    }
+    return;
+  }
+  if (h.folder) {
+    branch(h.side, h);
+    return;
+  }
+  if (h.id !== view) {
+    if (e.shiftKey && !selection && !slicing && e.button === 0) {
+      cue(h.id);
+      return;
+    }
+    if (e.button === 2) {
+      pin(h.id);
+      return;
+    }
+    if (h.r) begin(e, { type: "node", p, h });
+    else go(h.id);
+    return;
+  }
+  if (tracing && h.step !== undefined && !selection && !slicing && !e.shiftKey && e.button === 0) {
+    locked = !locked || held !== h.step;
+    held = cursor = h.step;
+    hover = null;
+    hints();
+    wake();
+    return;
+  }
+  if (h.edge && !e.shiftKey) {
+    just = h.edge.id;
+    begin(e, {
+      type: "trim",
+      edge: h.edge,
+      side: h.side,
+      original: { ...h.edge.input },
+      last: geo.invert(p).t,
+      turn: 0,
+      prev: structuredClone(data),
+    });
+    return;
+  }
+  if (!item() || h.hub) {
+    if (item()) audition();
+    else cue();
+    return;
+  }
+  const a = item();
+  if (
+    !e.shiftKey &&
+    !selection &&
+    !slicing &&
+    e.button === 0 &&
+    a.n.input &&
+    a.inherited[h.step] &&
+    Object.hasOwn(a.n.notes, mod(h.step - a.n.phase, a.length))
+  ) {
+    const at = (n) => noteZ(n, a.n.voice, base[view] ?? mid(a.n.voice));
+    const gap = Math.abs(h.z - at(a.inherited[h.step]));
+    if (gap * geo.half < 8 && (!a.slots[h.step] || gap < Math.abs(h.z - at(a.slots[h.step])))) {
+      edit(() => editSlot(a, h.step, undefined));
+      return;
+    }
+  }
+  if (e.button === 2) {
+    edit(() => editSlot(a, h.step, null));
+    return;
+  }
+  cursor = h.step;
+  const old = a.slots[cursor];
+  if (e.altKey) {
+    edit(() => editSlot(a, cursor, undefined));
+    return;
+  }
+  const n = old ?? noteAt(h.z);
+  begin(e, { type: "note", p, old, prev: structuredClone(data), pitch: n.notes[0], step: cursor });
+  if (!old) setNote(cursor, n);
+  listen(n);
+};
+function move(p) {
+  const d = drag;
+  if (d.type === "trim") {
+    const t = geo.invert(p).t,
+      n = item().length,
+      a = d.original;
+    d.turn += geo.amount ? t - d.last : mod(t - d.last + 0.5, 1) - 0.5;
+    d.last = t;
+    const max = a.mode === "chain" ? Math.min(n, 128 - model.table.get(a.b).length) : n;
+    const limit = geo.amount ? Math.min(max, d.side ? n - a.start : a.start + a.count) : max;
+    const count = clamp(a.count + (d.side ? 1 : -1) * Math.round(d.turn * n), 1, limit);
+    d.edge.input = { ...a, count, start: mod(a.start + (d.side ? 0 : a.count - count), n) };
+    update();
+  } else if (d.type === "node") {
+    if (dist(d.p, p) > 5) {
+      d.moved = true;
+      places[view + "/" + d.h.id] = {
+        x: clamp(d.h.x + p.x - d.p.x, d.h.r + 10, W - d.h.r - 10) / W,
+        y: clamp(d.h.y + p.y - d.p.y, d.h.r + 78, H - d.h.r - 133) / H,
+      };
+    }
+  } else if (d.type === "select") {
+    if (outside(p, 24) && dist(p, d.grab) > 34) {
+      drag = { type: "pull", grab: d.rim, p };
+      slicing = false;
+      move(p);
+      hints();
+      return;
+    }
+    if (!outside(p, 0)) d.rim = p;
+    const { length, index } = axis();
+    const t = clamp(geo.invert(p).t);
+    if (!geo.amount) {
+      d.turn += mod(t - d.last + 0.5, 1) - 0.5;
+      d.last = t;
+      const delta = item() ? Math.round(d.turn * length) : index(d.origin + d.turn) - d.anchor;
+      selection = cut(d.anchor, delta, length);
+    } else {
+      const k = item() ? Math.min(length - 1, Math.floor(t * length + 0.2)) : index(t);
+      selection = cut(d.anchor, k - d.anchor, length);
+    }
+  } else if (d.type === "pull") {
+    d.p = p;
+    if (!item()) {
+      wake();
+      return;
+    }
+    if (branchUnderPointer(p)) {
+      clearChoice();
+      wake();
+      return;
+    }
+    const nearby = [...nodes, ...moons]
+      .filter((o) => !o.main && o.role !== "Sound" && o.id !== view && model.table.has(o.id))
+      .sort((a, b) => dist(a, p) - dist(b, p))[0];
+    if (
+      orbit &&
+      (dist(orbit.node, p) > orbit.radius + 43 ||
+        (nearby?.id !== orbit.node.id && nearby && dist(nearby, p) < nearby.r))
+    )
+      clearChoice();
+    if (!orbit && nearby && dist(nearby, p) < nearby.r + 75) orbit = orbitFor(nearby);
+    previewAt(orbit?.choices.find((b) => dist(b, p) < b.r + 6));
+  } else if (d.type === "note" && dist(d.p, p) > 3) {
+    const n = noteAt(geo.invert(p).z, d.old);
+    if (n.notes[0] !== d.pitch || drums(item().n.voice)) {
+      d.changed = true;
+      d.pitch = n.notes[0];
+      setNote(d.step, n);
+      if (!drums(item().n.voice)) listen(n);
+    }
+  }
+  hints();
+  wake();
+}
+sky.onpointermove = (e) => {
+  if (drag) move(point(e));
+  else {
+    hover = hit(point(e));
+    if (tracing && !locked && hover?.step !== undefined) held = cursor = hover.step;
+    sky.style.cursor =
+      !data.sections.length || hover?.corner || hover?.hub || hover?.folder
+        ? "pointer"
+        : hover?.r
+          ? "grab"
+          : hover?.step !== undefined
+            ? "crosshair"
+            : hover
+              ? "pointer"
+              : "default";
+    hints();
+    wake();
+  }
+};
+sky.onpointerup = (e) => {
+  if (!drag) return;
+  move(point(e));
+  const d = drag;
+  drag = null;
+  if (d.type === "node" && !d.moved) go(d.h.id);
+  if (d.type === "select") slicing = false;
+  if (d.type === "trim") record(d.prev);
+  if (d.type === "pull") {
+    clearDwell();
+    if (
+      item() &&
+      ((d.branchAt && dist(d.p, d.branchAt) < 8) || nodes.some((n) => n.folder && dist(n, d.p) < n.r + 8))
+    ) {
+      clearChoice();
+      sync();
+      return;
+    }
+    const picked = choice;
+    clearChoice();
+    if (picked) link(picked.mode, picked.target);
+    else if (outside(d.p, 10) && dist(d.grab, d.p) > 10) {
+      if (item()) link("slice", null, sec(), 0, d.p);
+      else extract(d.p);
+    }
+  }
+  if (d.type === "note" && (!d.old || d.changed)) record(d.prev);
+  sync();
+};
+sky.onwheel = (e) => {
+  const h = hit(point(e));
+  if (!h) return;
+  e.preventDefault();
+  if (h.folder || h.corner) return;
+  if (h.id !== view && h.r) {
+    const k = view + "/" + h.id;
+    sizes[k] = clamp((sizes[k] ?? 1) - Math.sign(e.deltaY) * 0.07, 0.64, 1.4);
+    wake();
+    return;
+  }
+  if (item() && h.step !== undefined) {
+    const n = item().slots[h.step];
+    if (n) {
+      edit(() =>
+        editSlot(item(), h.step, { ...n, velocity: clamp(n.velocity - 0.05 * Math.sign(e.deltaY), 0.04, 1) }),
+      );
+    }
+  }
+};
+sky.oncontextmenu = (e) => e.preventDefault();
+sky.onpointercancel = up;
+sky.onpointerleave = () => {
+  hover = null;
+  hints();
+  wake();
+};
+function input(p) {
+  const a = item();
+  edit(() => editSlot(a, cursor, p === null ? null : note(p)));
+  if (p !== null) listen(note(p));
+  cursor = (cursor + 1) % a.length;
+  wake();
+}
+globalThis.onkeydown = (e) => {
+  if (e.target.tagName === "INPUT" || e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (wheel.visible() && (e.ctrlKey || e.metaKey || e.altKey)) return;
+  if (wheel.key(k, e)) {
+    e.preventDefault();
+    return;
+  }
+  if (k === "q" && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    actions();
+    return;
+  }
+  if (e.metaKey || e.ctrlKey) {
+    if (k === "z") {
+      e.preventDefault();
+      e.shiftKey ? undo(future, past) : undo(past, future);
+    }
+    return;
+  }
+  if (k === "escape") {
+    up();
+    return;
+  }
+  if (drag) return;
+  if (k === " ") {
+    e.preventDefault();
+    play();
+    return;
+  }
+  if (k === "tab") {
+    e.preventDefault();
+    if (!arranged && !hover?.folder) pin(model.table.has(hover?.id) ? hover.id : view);
+    return;
+  }
+  if (k === "enter") {
+    cue(hover?.id && !hover.folder ? hover.id : view);
+    return;
+  }
+  if (arranged) return;
+  if (k === "l") {
+    $("loop").click();
+    return;
+  }
+  if (k === "t" && item() && !selection && !slicing && e.shiftKey) {
+    trace();
+    return;
+  }
+  if (k === "u") {
+    fold();
+    return;
+  }
+  if (!item()) return;
+  if (k === "i" && item().n.input) {
+    edit(() => editSlot(item(), hover?.step ?? cursor, undefined));
+    return;
+  }
+  if (k === "arrowright" || k === "arrowleft") {
+    cursor = mod((tracing ? (held ?? cursor) : cursor) + (k === "arrowright" ? 1 : -1), item().length);
+    if (tracing) {
+      held = cursor;
+      locked = true;
+      hover = null;
+      hints();
+    }
+    wake();
+    return;
+  }
+  const i = item().n.voice;
+  if (k === "z" || k === "x") {
+    base[view] = clamp((base[view] ?? mid(i)) + (k === "z" ? -12 : 12), 24, 84);
+    wake();
+    return;
+  }
+  if (k === "." || k === "backspace") {
+    if (k === "backspace") cursor = mod(cursor - 1, item().length);
+    input(null);
+    if (k === "backspace") cursor = mod(cursor - 1, item().length);
+    return;
+  }
+  const offset = "awsedftgyh;jk".indexOf(k);
+  if (offset >= 0) input(drums(i) ? [36, 50, 42, 0, 0, 53][i] : (base[view] ?? mid(i)) + offset);
+};
+$("actions").onclick = () => actions();
+$("file").onclick = files;
+$("play").onclick = play;
+$("undo").onclick = () => undo(past, future);
+$("redo").onclick = () => undo(future, past);
+$("arrange").onclick = () => {
+  arranged = !arranged;
+  clear();
+  sync();
+};
+
+$("loop").onclick = () => {
+  loop = !loop && view !== "root";
+  publish();
+  sync();
+};
+$("bpm").onchange = (e) => edit(() => (data.bpm = clamp(Math.round(+e.target.value), 40, 200)));
+$("bpm").onkeydown = (e) => {
+  if (e.key === "Enter") e.target.blur();
+};
+globalThis.onresize = resize;
+resize();
+publish();
+if (item()) audio.seek(item().start);
+sync();
