@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Find an existing follow-up
+    url: https://github.com/cadencefm/orrery/issues?q=is%3Aissue+label%3Afollow-up+sort%3Aupdated-desc
+    about: Search by outcome or area and add evidence to an existing report.
+  - name: Discuss a musical question
+    url: https://github.com/cadencefm/orrery/discussions
+    about: Ask questions, share music or explore open design ideas.
+  - name: Playing Orrery
+    url: https://github.com/cadencefm/orrery/blob/main/docs/playing.md
+    about: Learn the gestures and try them in a song.

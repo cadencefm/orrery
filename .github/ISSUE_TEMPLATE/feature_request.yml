@@ -1,0 +1,18 @@
+name: Musical idea
+description: Suggest a capability or improvement to the instrument
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to play or make?
+      description: Describe a musical task and where you lose time or lose your place.
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: What would a great result feel like?
+      description: Give a concrete example. How would we know the change helped? What should stay the same?
+    validations:
+      required: true

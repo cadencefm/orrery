@@ -19,7 +19,7 @@ Only the blank-sketch page autosaves. It uses one slot in this browser at this a
 Save a copy before opening another score or changing hosts.
 
 - [Playing Orrery](docs/playing.md) covers note entry, linked phrases, trace and navigation.
-- [Field notes](Field-notes.md) explores the musical ideas behind the interface.
+- [Reading the score](docs/concepts.md) explains how layers, cycles and borrowed intervals fit together.
 - [Contributing](CONTRIBUTING.md) describes the code, tests and development workflow.
 
 ## Run locally
