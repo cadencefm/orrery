@@ -479,7 +479,7 @@ export function focusPhrase(g, state, width, height, motion) {
   const { model, view, cursor, base, playing, pos } = state;
   const a = model.table.get(view),
     n = a.length,
-    hit = a.slots[cursor];
+    hit = motion.anchor;
   const low = base[view] ?? mid(a.n.voice);
   const small = width < 700;
   const compact = motion.compact;
@@ -633,6 +633,15 @@ export function focusPhrase(g, state, width, height, motion) {
     const start = g.point(s / n, z),
       end = field.point(s, yy);
     return { x: mix(start.x, end.x + stagger, zoom), y: mix(start.y, end.y, zoom) };
+  }
+  // A rest has a position, but contributes neither a tail nor a melody point.
+  for (let j = Math.floor(center) - extent; j <= Math.ceil(center) + extent; j++) {
+    const step = mod(j, n);
+    if (a.slots[step]) continue;
+    const here = j === cursor;
+    const p = position(j, noteZ(hit, a.n.voice, low, member), heightOf(pitch));
+    if (here || opacity(j) > 0.3) points.push({ ...p, step, member: 0, here });
+    if (!here) alpha(opacity(j) * reveal, () => dot(p.x, p.y, 5, "#bfcee280", 1.3));
   }
   const events = [];
   const start = Math.floor(center) - extent,

@@ -434,7 +434,7 @@ test("a dim interval becomes a chord voice on the same step", async ({ page }) =
   await page.goto("./?voicing");
   await expect(page.locator("#sky")).toHaveAttribute("data-format", "orbit");
   await page.keyboard.press("v");
-  await page.keyboard.press("]");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("]");
   const detail = page.locator("#closeup");
   await expect(detail.locator("[data-pitch]")).toHaveText("E5");
   const chart = await detail.locator("[data-chart]").boundingBox();
@@ -486,5 +486,167 @@ test("the held note keeps its step and voice while the surrounding phrase bends"
   await detail.locator("[data-close]").click();
   await expect(sky).toHaveAttribute("data-format", "grid");
   await page.locator("#undo").click();
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("trackpad events focus the pointed chord member and change curvature independently", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  const pinch = (surface, deltaY) =>
+    surface.dispatchEvent("wheel", { ctrlKey: true, clientX: 720, clientY: 320, deltaY });
+  await pinch(sky, -65);
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  const turn = async (surface, angle) => {
+    await surface.evaluate((el, angle) => {
+      for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+        const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          scale: 1,
+          rotation: angle,
+          clientX: 720,
+          clientY: 320,
+        });
+        el.dispatchEvent(event);
+      }
+    }, angle);
+  };
+  await expect(detail.locator("[data-field]")).not.toHaveAttribute("inert", "");
+  // A wheel stream ends after an idle interval.
+  await page.waitForTimeout(200);
+  await turn(detail, -52);
+  await expect(sky).toHaveAttribute("data-shape", "grid");
+  await turn(detail, 52);
+  await expect(sky).toHaveAttribute("data-shape", "orbit");
+  await pinch(detail, 65);
+  await expect(detail).toBeHidden();
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("scroll distance carries focus through silent steps and across the seam in either shape", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup"),
+    step = detail.locator("[data-step]");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("v");
+  await expect(detail.locator("[data-field]")).not.toHaveAttribute("inert", "");
+  await page.mouse.move(358, 220);
+  await page.mouse.wheel(0, 60);
+  await expect(step).toHaveText("Step 02");
+  await expect(detail).toHaveClass(/rest/);
+  await page.mouse.wheel(0, -54);
+  await expect(step).toHaveText("Step 01");
+  await page.keyboard.press("u");
+  await expect(sky).toHaveAttribute("data-shape", "grid");
+  await detail.locator("[data-field]").evaluate((field) => {
+    for (const deltaX of [2, 3, 8, 83, 39, 12, 9, 6])
+      field.dispatchEvent(
+        new WheelEvent("wheel", {
+          deltaX,
+          deltaY: 1,
+          clientX: 358,
+          clientY: 220,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+  });
+  await expect(step).toHaveText("Step 04");
+  await page.mouse.wheel(-162, 0);
+  await expect(step).toHaveText("Step 01");
+  await detail
+    .locator("[data-field]")
+    .dispatchEvent("wheel", { deltaMode: 1, deltaY: -1, clientX: 358, clientY: 220 });
+  await expect(step).toHaveText("Step 32");
+  await page.keyboard.press("]");
+  await expect(step).toHaveText("Step 01");
+  await page.mouse.move(720, 465);
+  await page.mouse.wheel(0, 80);
+  await page.mouse.move(1249, 394);
+  await page.mouse.wheel(0, 80);
+  await page.mouse.move(94, 143);
+  await page.mouse.wheel(0, 80);
+  await expect(page.locator("#pos")).not.toHaveText("01.1");
+  await expect(step).toHaveText("Step 01");
+  await expect(sky).toHaveAttribute("data-shape", "grid");
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+test("holding silence in the orbit or grid previews a pitch until a deliberate edit", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup"),
+    step = detail.locator("[data-step]");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("Space");
+  for (const [x, y] of [
+    [852, 329],
+    [455, 461],
+  ]) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(step).toHaveText("Step 05");
+    await expect(detail).toBeVisible();
+    await page.mouse.up();
+    await expect(detail).toHaveClass(/rest/);
+    await expect(page.locator("#undo")).toBeDisabled();
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#undo")).toBeDisabled();
+    await detail.locator("[data-pad]").click();
+    await expect(detail).not.toHaveClass(/rest/);
+    await expect(page.locator("#undo")).toBeEnabled();
+    await page.keyboard.press("Control+z");
+    await expect(page.locator("#undo")).toBeDisabled();
+    await page.keyboard.press("u");
+    await expect(sky).toHaveAttribute("data-format", x === 852 ? "grid" : "orbit");
+  }
+});
+test("placing, erasing and replaying a step stays in focus and preserves the adjoining chord", async ({
+  page,
+}) => {
+  await page.goto("./?voicing");
+  const detail = page.locator("#closeup");
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("v");
+  await detail.getByRole("button", { name: "Next step" }).click();
+  await expect(detail).toHaveClass(/rest/);
+  await page.keyboard.press("Enter");
+  await detail.getByRole("button", { name: "Erase", exact: true }).click();
+  await expect(detail).toHaveClass(/rest/);
+  await page.keyboard.press("d");
+  await expect(detail.locator("[data-pitch]")).toHaveText("E4");
+  await detail.getByRole("button", { name: "Previous step" }).click();
+  await expect(detail.locator("[data-reading]")).toContainText("D minor seventh");
+  await page.locator("#source-button").click();
+  await expect(page.locator("#phrase")).toHaveValue(/\(D4 F4 A4 C5\):6 E4 \. \./);
+});
+test("zoom from a borrowed part returns to its section, with addressable layers on the way down", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openCrossings(page);
+  const bc = page.locator("#crumb");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("-");
+  await expect(bc).toContainText("Section 1");
+  await page.keyboard.press("-");
+  await expect(bc).not.toContainText("Section 1");
+  await page.mouse.move(528, 461);
+  await page.keyboard.press("=");
+  await expect(bc).toContainText("Section 2");
+  await page.mouse.move(581, 461);
+  await page.keyboard.press("=");
+  await expect(bc).toContainText("Weave 6");
+  await page.keyboard.press("-");
+  await expect(bc).toContainText("Section 2");
+  await expect(bc).not.toContainText("Weave 6");
   await expect(page.locator("#undo")).toBeDisabled();
 });

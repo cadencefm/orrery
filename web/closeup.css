@@ -210,3 +210,19 @@ body:has(#closeup:not([hidden])) .branch {
 #closeup [data-fold] i {
   font-family: system-ui, sans-serif;
 }
+
+#closeup.rest [data-pad] {
+  background: #0d1829bf;
+  border: 1.5px dashed #f5cf98c9;
+  box-shadow: 0 0 18px #efbb671a;
+  cursor: crosshair;
+}
+#closeup.rest [data-pad]::before,
+#closeup.rest [data-nudge],
+#closeup.rest [data-erase] {
+  display: none;
+}
+#closeup.rest [data-pad]:hover {
+  background: #332d2a;
+  box-shadow: 0 0 26px #efbb6744;
+}

@@ -324,6 +324,11 @@ function go(id, back = false) {
     transition = { old, start: performance.now(), navigate: true };
   }
   sync();
+  // A second zoom can arrive before the next animation frame. Hit-test
+  // against the destination's lanes as soon as its breadcrumb changes.
+  nodes = layout();
+  geo = dial(nodes[0]);
+  controls = [];
 }
 function up() {
   if (arranged && !drag) {
@@ -563,13 +568,29 @@ function paint(t) {
     return;
   }
   if (travel) {
-    const k = clamp((t - travel.start) / 650);
+    const k = clamp((t - travel.start) / (travel.duration ?? 650));
     bends[view] = mix(travel.from, travel.to, k * k * (3 - 2 * k));
     if (k === 1) travel = null;
   }
   nodes = layout();
+  if (approach && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+    const main = nodes[0],
+      target =
+        nodes.slice(1).find((n) => n.id === approach.next) ??
+        moons.find((n) => n.id === approach.next && n.role !== "Sound");
+    const k = approach.amount;
+    if (target) {
+      const { x, y, r } = main;
+      main.x += (x - target.x) * k * 0.16;
+      main.y += (y - target.y) * k * 0.16;
+      target.x = mix(target.x, x, k * 0.36);
+      target.y = mix(target.y, y, k * 0.36);
+      target.r = mix(target.r, r, k * 0.27);
+    }
+    main.r *= 1 - k * (approach.inward ? 0.24 : 0.42);
+  }
   if (transition) {
-    let k = clamp((t - transition.start) / 480);
+    let k = clamp((t - transition.start) / (transition.duration ?? 480));
     k = k * k * (3 - 2 * k);
     for (const n of nodes) {
       const from = transition.old.find((o) => o.id === n.id) ?? transition.anchor ?? transition.old[0];
@@ -593,7 +614,13 @@ function paint(t) {
   const main = nodes[0];
   const zoom = focusMotion(t, main);
   geo = dial(main);
-  const format = zoom ? "detail" : travel ? "folding" : main.bend === 1 ? "grid" : "orbit";
+  const format = zoom
+    ? "detail"
+    : travel || (main.bend > 0 && main.bend < 1)
+      ? "folding"
+      : main.bend === 1
+        ? "grid"
+        : "orbit";
   const shape = zoom ? (zoom.curve === 1 ? "orbit" : zoom.curve === 0 ? "grid" : "bending") : format;
   if (sky.dataset.shape !== shape) sky.dataset.shape = shape;
   if (sky.dataset.format !== format) {
@@ -630,6 +657,8 @@ function paint(t) {
     base,
   };
   const fade = zoom?.fade ?? 0;
+  // Keep the incoming orbit readable as its satellites pass behind it.
+  const clearance = (o) => (transition?.navigate ? clamp((dist(main, o) - main.r - o.r + 12) / 52) : 1);
   ctx.save();
   ctx.globalAlpha = 1 - fade;
   for (const o of nodes.slice(1)) {
@@ -658,8 +687,11 @@ function paint(t) {
     }
   }
   for (const o of nodes.slice(1)) {
+    ctx.save();
+    ctx.globalAlpha *= clearance(o);
     if (o.folder) drawBranch(o, state);
     else draw(o, dial(o), state);
+    ctx.restore();
   }
   const focused = item();
   controls =
@@ -711,8 +743,10 @@ function paint(t) {
     ctx.restore();
   }
   ctx.save();
-  if (zoom?.compact) ctx.globalAlpha = 1 - fade;
-  for (const o of moons) drawMoon(o, state);
+  for (const o of moons) {
+    ctx.globalAlpha = (zoom?.compact ? 1 - fade : 1) * clearance(o);
+    drawMoon(o, state);
+  }
   ctx.restore();
   if (drag?.type === "pull") {
     if (!orbit) curl(geo, state, drag.p, drag.grab);
@@ -1604,15 +1638,21 @@ function hints() {
           : tracing
             ? "Tap a step to trace · Tap a circle to follow"
             : item()
-              ? "Hold center for actions · Hold a note to edit"
+              ? drums(item().n.voice)
+                ? "Hold center for actions · Hold a hit to edit"
+                : "Spread to zoom · Twist to curl or unroll · Hold a note to edit"
               : "Tap to enter · Hold and sweep to slice";
     }
   }
   if (hover?.hub && touchDevice) t = "Hold the center, slide to an action and lift";
   if (detail.visible())
     t = touchDevice
-      ? "Slide up for pitch · Right for velocity · Tap a voice to edit"
-      : "Drag ↕ pitch · ↔ velocity    ·    U changes shape    ·    [ ] moves through notes    ·    Esc returns";
+      ? detail.isRest()
+        ? "Tap the hollow note to play · Drag to tune · Pinch to return"
+        : "Drag ↕ pitch · ↔ velocity · Pinch to return · Twist to curl"
+      : detail.isRest()
+        ? "Rest · Click or Enter to place · A–K to play · Scroll or [ ] for steps · Esc returns"
+        : "Drag ↕ pitch · ↔ velocity    ·    U changes shape    ·    Scroll or [ ] for steps    ·    Esc returns";
   $("hints").textContent = toast || storageWarning || t;
 }
 function hit(p) {
@@ -1883,7 +1923,7 @@ function holdContact(e) {
 }
 function turnPart(fraction) {
   const a = item();
-  if (!a || selection || slicing || arranged || bends[view] || tracing) return;
+  if (!a || !drums(a.n.voice) || selection || slicing || arranged || bends[view] || tracing) return;
   if (!drag) drag = { type: "turn", phase: a.n.phase, prev: structuredClone(data) };
   if (drag.type !== "turn") return;
   const phase = mod(drag.phase + Math.round(fraction * a.length), a.length);
@@ -2219,7 +2259,8 @@ function pointerUp(e) {
   sync();
 }
 sky.onwheel = (e) => {
-  if (source.unfinished() || drag || lens) return;
+  if (e.ctrlKey) return;
+  if (source.unfinished() || drag || lens || navigating) return;
   const h = hit(point(e));
   if (!h) return;
   e.preventDefault();
@@ -2243,23 +2284,38 @@ const compactFocus = () => W < 700 || H > W * 1.05;
 const easeFocus = (k) => k * k * (3 - 2 * k);
 function focusMotion(t, main) {
   if (!lens) return;
-  if (lens.id !== view || !item()?.slots[cursor] || selection || tracing || travel || transition) {
+  if (
+    lens.id !== view ||
+    !item() ||
+    cursor >= item().length ||
+    selection ||
+    tracing ||
+    travel ||
+    transition
+  ) {
     lens = null;
     return;
   }
   const opening = detail.visible();
   const span = matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : main.bend ? 420 : 720;
-  const k = span ? clamp((t - lens.time) / (span * (opening ? 1 : 0.8))) : 1;
-  const progress = mix(lens.from, opening ? 1 : 0, k);
+  const duration = span * (opening ? 1 - lens.from : lens.from * 0.8);
+  const k = duration ? clamp((t - lens.time) / duration) : 1;
+  const progress = lens.manualZoom ?? mix(lens.from, opening ? 1 : 0, k);
   lens.progress = progress;
   if (!opening && k === 1) {
+    if (lens.restoreCursor !== undefined) {
+      cursor = lens.restoreCursor;
+      showSource();
+    }
     lens = null;
     return;
   }
   const start = main.bend ? 0 : 0.32;
-  const sweep = span ? easeFocus(clamp((t - lens.slide) / 320)) : 1;
+  const sweep = span ? easeFocus(clamp((t - lens.slide) / lens.slideTime)) : 1;
   const center = mix(lens.center, cursor, sweep);
-  const target = item().slots[cursor].notes[detail.voice()] ?? item().slots[cursor].notes[0];
+  lens.displayed = center;
+  const anchor = detail.anchor();
+  const target = anchor.notes[detail.voice()] ?? anchor.notes[0];
   if (lens.target !== target) {
     lens.pitchFrom = lens.pitch ?? target;
     lens.target = target;
@@ -2268,10 +2324,10 @@ function focusMotion(t, main) {
   const pan = span ? easeFocus(clamp((t - lens.pan) / 175)) : 1;
   lens.pitch = mix(lens.pitchFrom, target, pan);
   if (pan < 1) wake();
-  if (k < 1 || sweep < 1) wake();
+  if ((k < 1 && lens.manualZoom === undefined) || sweep < 1) wake();
   const a = item();
   const fraction = cursor / a.length;
-  const z = noteZ(a.slots[cursor], a.n.voice, base[view] ?? mid(a.n.voice), detail.voice());
+  const z = noteZ(anchor, a.n.voice, base[view] ?? mid(a.n.voice), detail.voice());
   const turn = easeFocus(clamp(progress / 0.48));
   // Carry the held spoke to noon by the shorter path. The part itself
   // keeps its phase, so the overview and the sound do not turn with us.
@@ -2282,7 +2338,7 @@ function focusMotion(t, main) {
   main.y += mix(origin.y, main.y, turn) - projected.y;
   const curl = span ? clamp((t - lens.foldTime) / 430) : 1;
   if (curl < 1) wake();
-  lens.curve = mix(lens.previousCurve, lens.goal, easeFocus(curl));
+  lens.curve = lens.manualCurve ?? mix(lens.previousCurve, lens.goal, easeFocus(curl));
   // Return to the projection we came from, even after toggling in detail.
   const curve = mix(main.bend ? 0 : 1, lens.curve, easeFocus(clamp((progress - start) / (1 - start))));
   return {
@@ -2291,18 +2347,20 @@ function focusMotion(t, main) {
     fade: easeFocus(clamp(progress / 0.38)),
     compact: compactFocus(),
     member: detail.voice(),
+    anchor,
     curve,
     pitch: lens.pitch,
     settled: Math.min(pan, sweep),
     center,
   };
 }
-function advance(direction) {
-  const a = item();
-  for (let i = 1; i < a.length; i++) {
-    const step = mod(cursor + direction * i, a.length);
-    if (a.slots[step]) return inspect(step);
-  }
+function advance(steps) {
+  inspect(mod(cursor + steps, item().length), 0, false, undefined, steps);
+}
+const pianoKeys = "awsedftgyh;jk";
+function keyNote(key) {
+  const offset = pianoKeys.indexOf(key);
+  if (offset >= 0) return note((base[view] ?? mid(item().n.voice)) + offset);
 }
 
 function soundDetail(h) {
@@ -2318,6 +2376,8 @@ const detail = closeup($("closeup"), {
     return lens.goal === 1;
   },
   advance,
+  keyNote,
+  openSky: (p) => !navigating && !drag && !wheel.visible() && (compactFocus() || !moonAt(moons, model, p)),
   focus: inspect,
   outside(e) {
     const corner = !compactFocus() && moonAt(moons, model, point(e));
@@ -2352,7 +2412,7 @@ const detail = closeup($("closeup"), {
       beforeDetail = null;
       update();
       showSource();
-      soundDetail(item().slots[cursor]);
+      if (item().slots[cursor]) soundDetail(item().slots[cursor]);
     }
   },
   dismiss() {
@@ -2365,17 +2425,34 @@ const detail = closeup($("closeup"), {
     wake();
   },
 });
-function inspect(step, member = 0) {
+function inspect(step, member = 0, quiet = false, suggestion, steps) {
   const a = item(),
     h = a?.slots[step];
-  if (!h || drums(a.n.voice) || !geo || selection || slicing || arranged || tracing || transition || travel)
+  if (
+    !a ||
+    step < 0 ||
+    step >= a.length ||
+    drums(a.n.voice) ||
+    selection ||
+    slicing ||
+    arranged ||
+    tracing ||
+    transition ||
+    travel
+  )
     return;
   $("phrase").blur();
   hover = null;
   toast = "";
   const now = performance.now();
+  const lastPitch = detail.visible() ? detail.anchor().notes[detail.voice()] : undefined;
+  const anchor = h ?? suggestion ?? note(lastPitch ?? base[view] ?? mid(a.n.voice));
+  if (!h) member = 0;
   if (detail.visible() && lens) {
-    lens.center = step + clamp(mod(cursor - step + a.length * 0.5, a.length) - a.length * 0.5, -3, 3);
+    const delta = steps ?? mod(step - cursor + a.length * 0.5, a.length) - a.length * 0.5;
+    lens.center = step + clamp((lens.displayed ?? cursor) - cursor - delta, -3, 3);
+    lens.displayed = lens.center;
+    lens.slideTime = steps === undefined ? 320 : 155;
     lens.slide = now;
   } else {
     const curve = bends[view] ? 0 : 1;
@@ -2385,6 +2462,7 @@ function inspect(step, member = 0) {
       progress: 0,
       id: view,
       center: step,
+      slideTime: 320,
       slide: now,
       curve,
       previousCurve: curve,
@@ -2393,8 +2471,8 @@ function inspect(step, member = 0) {
     };
   }
   cursor = step;
-  detail.open(h, member, step, a.n.name, lens.goal === 1);
-  soundDetail(h);
+  detail.open(anchor, member, step, a.n.name, lens.goal === 1, !h);
+  if (h && !quiet) soundDetail(h);
   showSource();
   hints();
   wake();
@@ -2402,6 +2480,7 @@ function inspect(step, member = 0) {
 document.addEventListener(
   "pointerdown",
   (e) => {
+    if (navigating && e.target !== sky && !$("closeup").contains(e.target)) cancelPointers();
     if (!detail.visible() || $("closeup").contains(e.target)) return;
     if (detail.active()) {
       if (e.target !== sky || !drag) {
@@ -2414,20 +2493,182 @@ document.addEventListener(
   },
   true,
 );
-const cancelPointers = pointers(sky, {
-  onNote(e) {
+// View gestures own only the projection. Neither the phrase nor its clock
+// changes when the hand turns, retracts, or lets go.
+let navigating = false;
+function closestNote(p) {
+  const a = item(),
+    basePitch = base[view] ?? mid(a.n.voice);
+  const cell = hit(p);
+  if (cell?.step !== undefined && !a.slots[cell.step])
+    return { step: cell.step, member: 0, suggestion: cell.preview };
+  let closest;
+  a.slots.forEach((h, step) => {
+    h?.notes.forEach((_, member) => {
+      const q = geo.point(step / a.length, noteZ(h, a.n.voice, basePitch, member));
+      const distance = dist(q, p);
+      if (!closest || distance < closest.distance) closest = { step, member, distance };
+    });
+  });
+  return closest ?? { step: cursor, member: 0 };
+}
+// Zoom follows containment. Borrowed phrases still belong to their own section.
+function childAt(p) {
+  const h = p ? hit(p) : hover;
+  if (h?.folder) return h;
+  const children = scope().children;
+  if (children) {
+    const child =
+      children.find((s) => s.id === h?.id) ??
+      children.find((s) => s.start <= pos && pos < s.end) ??
+      children[0];
+    return child?.id;
+  }
+  const parts = sec().parts;
+  return [h?.lane, h?.id, previousPart].find((id) => parts.includes(id)) ?? parts[0];
+}
+let approach;
+function hierarchyGesture(p, inward) {
+  const folder = !inward && trail.length ? trail.at(-1) : null;
+  const target = inward ? childAt(p) : ancestor();
+  if (!folder && (!target || target === view)) return;
+  const id = view;
+  const next = target?.folder ? target.id : target;
+  navigating = true;
+  hover = null;
+  let amount = 0;
+  return {
+    move(delta) {
+      amount = clamp(inward ? delta : -delta);
+      approach = { amount, next, inward };
+      wake();
+    },
+    end(cancelled) {
+      navigating = false;
+      approach = null;
+      wake();
+      if (view !== id) return;
+      if (cancelled || amount < 0.5) {
+        if (!matchMedia("(prefers-reduced-motion:reduce)").matches)
+          transition = { old: [...nodes, ...moons], start: performance.now(), duration: 180, navigate: true };
+        return;
+      }
+      if (folder) return collapse(folder);
+      if (target.folder) return branch(target.side, target);
+      const back = stack.at(-1)?.id === target ? stack.pop() : false;
+      go(target, back);
+    },
+  };
+}
+function navigationGesture(kind, p, inward) {
+  if (kind === "zoom" && !detail.visible() && (!item() || !inward)) return hierarchyGesture(p, inward);
+  const focused = detail.visible(),
+    id = view;
+  const originalCursor = cursor;
+  const originalShape = focused ? lens.goal : 1 - (bends[id] ?? 0);
+  const originalZoom = Number(focused);
+  let value = kind === "zoom" ? originalZoom : originalShape;
+  const target = kind === "zoom" && !focused ? closestNote(p) : null;
+  if (kind === "zoom" && !focused && !target) return;
+  navigating = true;
+  hover = null;
+  function move(delta) {
+    if (view !== id || (focused && !lens)) return;
+    if (kind === "zoom") {
+      value = clamp(originalZoom + delta);
+      if (!focused && !lens && value > 0) inspect(target.step, target.member, true, target.suggestion);
+      if (lens) lens.manualZoom = value;
+    } else {
+      value = clamp(originalShape + delta);
+      if (focused) {
+        lens.manualCurve = value;
+      } else bends[id] = 1 - value;
+    }
+    wake();
+  }
+  function end(cancelled) {
+    navigating = false;
+    if (view !== id) return;
+    const now = performance.now();
+    const instant = cancelled || matchMedia("(prefers-reduced-motion:reduce)").matches;
+    if (kind === "zoom") {
+      if (!lens) return;
+      const keep = cancelled ? focused : value >= 0.5;
+      lens.manualZoom = undefined;
+      lens.progress = value;
+      if (!keep) {
+        detail.close();
+        if (instant || !value) lens = null;
+        if (!focused) {
+          if (lens) lens.restoreCursor = originalCursor;
+          else cursor = originalCursor;
+        }
+      } else {
+        lens.from = instant ? 1 : value;
+        lens.time = now;
+      }
+      showSource();
+      hints();
+    } else {
+      const goal = cancelled ? originalShape : Math.round(value);
+      if (focused && lens) {
+        lens.manualCurve = undefined;
+        lens.previousCurve = instant ? goal : value;
+        lens.foldTime = now;
+        lens.goal = goal;
+        detail.shape(!!goal);
+      } else if (!focused) {
+        if (instant || value === goal) bends[id] = 1 - goal;
+        else travel = { start: now, from: 1 - value, to: 1 - goal, duration: 220 };
+      }
+    }
+    wake();
+  }
+  return { move, end };
+}
+const cancelPointers = pointers(sky, $("closeup"), {
+  canNavigate() {
+    const a = item();
     return (
-      e.button === 0 &&
-      !e.shiftKey &&
-      !e.altKey &&
-      !!item() &&
-      !drums(item().n.voice) &&
-      contactHit(e)?.member !== undefined
+      data.sections.length > 0 &&
+      !!geo &&
+      (!a || !drums(a.n.voice)) &&
+      !arranged &&
+      !slicing &&
+      !selection &&
+      !tracing &&
+      !travel &&
+      !transition &&
+      !drag &&
+      !wheel.visible() &&
+      !source.unfinished() &&
+      (!lens || detail.visible()) &&
+      !detail.active()
     );
+  },
+  releaseNote() {
+    if (drag?.type === "detail") drag = null;
+    detail.cancel();
+  },
+  navigate: navigationGesture,
+  onNote(e) {
+    if (
+      e.button !== 0 ||
+      e.shiftKey ||
+      e.altKey ||
+      !item() ||
+      drums(item().n.voice) ||
+      selection ||
+      slicing ||
+      tracing
+    )
+      return false;
+    const h = contactHit(e);
+    return h?.step !== undefined && (h.member !== undefined || !item().slots[h.step]);
   },
   inspect(e) {
     const h = contactHit(e);
-    inspect(h.step, h.member);
+    inspect(h.step, h.member, false, h.preview);
     detail.begin(point(e));
     begin({ type: "detail" });
   },
@@ -2502,6 +2743,10 @@ globalThis.onkeydown = (e) => {
     e.isComposing
   )
     return;
+  if (navigating) {
+    if (e.key === "Escape") cancelPointers();
+    return;
+  }
   if (e.key === "Escape" && (drag || wheel.steering())) {
     cancelPointers();
     return;
@@ -2578,6 +2823,25 @@ globalThis.onkeydown = (e) => {
     return;
   }
   if (arranged) return;
+  if (
+    (k === "-" || k === "=" || k === "+") &&
+    !transition &&
+    !travel &&
+    !selection &&
+    !slicing &&
+    !tracing &&
+    data.sections.length
+  ) {
+    const inward = k !== "-";
+    if (item() && inward) {
+      inspect(hover?.step ?? cursor, hover?.member ?? 0, false, hover?.preview);
+    } else {
+      const flight = hierarchyGesture(null, inward);
+      flight?.move(inward ? 1 : -1);
+      flight?.end(false);
+    }
+    return;
+  }
   if (k === "l") {
     $("loop").click();
     return;
@@ -2592,7 +2856,7 @@ globalThis.onkeydown = (e) => {
   }
   if (!item()) return;
   if (k === "v") {
-    inspect(hover?.step ?? cursor, hover?.member ?? 0);
+    inspect(hover?.step ?? cursor, hover?.member ?? 0, false, hover?.preview);
     return;
   }
   if (k === "i" && item().n.input) {
@@ -2623,8 +2887,8 @@ globalThis.onkeydown = (e) => {
     if (k === "backspace") cursor = mod(cursor - 1, item().length);
     return;
   }
-  const offset = "awsedftgyh;jk".indexOf(k);
-  if (offset >= 0) input(drums(i) ? [36, 50, 42, 0, 0, 53][i] : (base[view] ?? mid(i)) + offset);
+  const played = keyNote(k);
+  if (played) input(drums(i) ? [36, 50, 42, 0, 0, 53][i] : played.notes[0]);
 };
 $("actions").onclick = () => actions();
 $("file").onclick = files;

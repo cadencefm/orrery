@@ -1,6 +1,10 @@
-type Point = { x: number; y: number };
+import { type Navigation, navigation, type Point, trackpad } from "./navigation.ts";
+
 type Surface = {
   ready(): boolean;
+  canNavigate(): boolean;
+  releaseNote(): void;
+  navigate: Navigation;
   onNote(e: PointerEvent): boolean;
   inspect(e: PointerEvent): void;
   hub(e: PointerEvent): boolean;
@@ -25,12 +29,28 @@ const slop = 8,
 
 // Keep a touch provisional until we know whether it is a tap, sweep or
 // two-finger gesture. Only the owner of a drag can move or finish it.
-export function pointers(canvas: HTMLCanvasElement, host: Surface) {
+export function pointers(canvas: HTMLCanvasElement, detail: HTMLElement, host: Surface) {
   const contacts = new Map<number, Point>();
   let mouse: number | undefined;
+  let view: ReturnType<typeof navigation> | undefined;
+  const cancelTrackpad = trackpad(
+    [canvas, detail],
+    () => !contacts.size && mouse === undefined && host.canNavigate(),
+    host.navigate,
+  );
   let first: PointerEvent | undefined, timer: number | undefined;
-  let mode: "idle" | "center" | "steer" | "pending" | "hold" | "drag" | "pair" | "pinch" | "turn" | "drain" =
-    "idle";
+  let mode:
+    | "detail"
+    | "idle"
+    | "center"
+    | "steer"
+    | "pending"
+    | "hold"
+    | "drag"
+    | "pair"
+    | "pinch"
+    | "turn"
+    | "drain" = "idle";
   let span = 0,
     angle = 0,
     turn = 0,
@@ -40,13 +60,20 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
   function geometry() {
     const [a, b] = contacts.values();
     if (!a || !b) return;
-    return { span: distance(a, b), angle: Math.atan2(b.y - a.y, b.x - a.x) };
+    return {
+      span: distance(a, b),
+      angle: Math.atan2(b.y - a.y, b.x - a.x),
+      center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
   }
   function clearTimer() {
     window.clearTimeout(timer);
     if (mode === "hold") host.hint(null);
   }
   function cancel() {
+    cancelTrackpad();
+    view?.end(true);
+    view = undefined;
     clearTimer();
     if (mode === "steer") host.dismiss();
     if (mode === "drag" || mode === "turn" || mouse !== undefined) host.cancel();
@@ -64,6 +91,17 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
       return;
     }
     if (mouse !== undefined) return;
+    if (e.currentTarget === detail) {
+      if (!contacts.size) {
+        mode = "detail";
+        first = e;
+        started = e.timeStamp;
+        contacts.set(e.pointerId, pt(e));
+        return;
+      }
+      e.stopPropagation();
+      e.preventDefault();
+    }
     canvas.setPointerCapture(e.pointerId);
     contacts.set(e.pointerId, pt(e));
     if (mode === "drain") return;
@@ -96,9 +134,14 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
         return;
       }
       swipe = mode === "drag";
-      if (swipe) host.cancel();
+      if (mode === "detail" || !detail.hidden) {
+        host.releaseNote();
+        if (first) canvas.setPointerCapture(first.pointerId);
+      } else if (swipe) host.cancel();
       const pair = geometry();
-      if (!pair || !host.ready()) {
+      if (pair && host.canNavigate()) {
+        view = navigation(host.navigate, pair.center);
+      } else if (!pair || !host.ready()) {
         mode = "drain";
         return;
       }
@@ -115,6 +158,7 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
     }
     if (!contacts.has(e.pointerId) || mode === "drain" || !first) return;
     contacts.set(e.pointerId, pt(e));
+    if (mode === "detail") return;
     if (mode === "steer") {
       host.steer(pt(e));
       return;
@@ -131,6 +175,10 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
       turn += Math.atan2(Math.sin(delta), Math.cos(delta));
       const change = pair.span - span;
       if (Math.abs(change) > 10 || Math.abs(turn) > 0.1) swipe = true;
+      if (view) {
+        if (view.move(pair.span / Math.max(1, span), span >= 38 ? turn : 0)) swipe = true;
+        return;
+      }
       if (mode === "pair") {
         if (Math.abs(change) > Math.max(25, span * 0.18)) {
           mode = "pinch";
@@ -159,6 +207,8 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
     }
     if (!contacts.has(e.pointerId)) return;
     clearTimer();
+    view?.end();
+    view = undefined;
     const previous = mode;
     contacts.delete(e.pointerId);
     mode = contacts.size ? "drain" : "idle";
@@ -183,6 +233,37 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
   // A menu can open beneath a lifting finger. Consume the compatibility
   // click so the same contact cannot also invoke a freshly drawn petal.
   canvas.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
+  // A first finger can still play a note or tap a satellite. Once a
+  // second arrives the sky captures both, even if the detail folds away.
+  detail.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.pointerType === "touch") begin(e);
+    },
+    true,
+  );
+  detail.addEventListener(
+    "pointermove",
+    (e) => {
+      if (e.pointerType === "touch") move(e);
+    },
+    true,
+  );
+  detail.addEventListener(
+    "pointerup",
+    (e) => {
+      if (e.pointerType === "touch") finish(e);
+    },
+    true,
+  );
+  detail.addEventListener("pointercancel", lost, true);
+  detail.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length > 1) e.preventDefault();
+    },
+    { passive: false },
+  );
   canvas.onpointerdown = begin;
   canvas.onpointermove = move;
   canvas.onpointerup = finish;

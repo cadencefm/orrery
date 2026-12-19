@@ -21,11 +21,32 @@ above the notes and the two sends below. On a wide screen they sit to the sides.
 - **Hold a pitched dot** to magnify that voice. Slide up or down to tune it
   and left or right to play it softer or louder. Lift to keep the change.
   Holding a drum hit or the space beside a pitch still opens the step wheel.
-- **Hold and sweep** from between dots across steps, bars or visits to select them. Lift and use
-  **Actions → Pull out**, or keep dragging into open sky.
-- **Spread two fingers** to unroll. Pinch together to curl. Twist two fingers
-  on a part orbit to rotate the phrase one step at a time. **Undo** reverses
-  a whole gesture.
+- **Hold a silent step** to focus it without adding a note. A quick tap
+  still writes immediately. Use **Actions → Slice** to start a selection
+  on a silent step. On sections and the score, hold and sweep across bars
+  or visits. Lift and use **Actions → Pull out**, or keep dragging into open sky.
+- **Spread two fingers around a pitched note** to bring it to the center.
+  The dot nearest the midpoint gets focus. Pinch together to return to the phrase.
+  Try it around the third of a chord.
+- **Twist counterclockwise** to unroll a pitched phrase and clockwise to curl it.
+  This works in note detail too. The view follows your fingers and settles
+  when you lift. To shift the music in time, use **More → Shift +1** or **Shift −1**.
+- **On sections and the score**, twist to curl or unroll. Spread over a
+  section or part to enter it. Pinch to move up a level.
+- **On drums**, spread to unroll and pinch to curl. Turning a drum orbit
+  shifts its pattern. **Undo** reverses the whole shift.
+
+## Travel through a score
+
+Open **File → Afterglow**. Pinch on Voicings to see its section, Turning.
+Pinch again for the whole score. Spread over a score segment to open that
+section, then over a layer to reach its part. A passage or a group of
+parts adds another level. Zoom follows where a part plays, including
+when its notes come from somewhere else. Playback keeps its place.
+
+On a keyboard, point at the destination and press **+** or **=** to move
+inward. Press **−** to move out. At the center of a score, the default
+is the playing section. Within a section, the last visited part is preferred.
 - **Hold a nearby part** and lift to play from it, pin it or change its size.
   Hold a section to cue it. Tap **Actions** to open the same choices
   on the grid. The arrows below the music lead to more choices.
@@ -109,12 +130,23 @@ by sliding left. A quick drag before the close-up opens moves the whole chord.
 From the orbit, the held step turns to twelve o’clock and the pitch lines
 curve away on either side. From the grid, they stay straight. Press **U**
 or tap **Unroll** or **Curl** to change the shape around the same note.
-The left moon keeps showing the phrase and its playhead.
+The left moon keeps showing the phrase and its playhead. On a trackpad,
+try pinching over a note. If the browser doesn't send rotation, use **U**.
 
-Drag the gold note vertically for
-pitch and horizontally for velocity. Its rim shows the strength of the attack.
-Tap another note in the stack to bring that voice to the center. Tap a nearby
-event or press **[** or **]** to move through the phrase while it plays.
+Drag the gold note vertically for pitch and horizontally for velocity.
+Its rim shows the strength of the attack. Tap another note in the stack
+to bring that voice to the center.
+
+Scroll over empty sky to spin through the phrase. Down or right goes forward,
+up or left goes back. The distance you scroll determines how far you travel,
+including the momentum your device supplies. **[** and **]** or the arrows
+beside the step number move one step at a time. All three wrap at the seam.
+
+A hollow center marks a step without an attack. Earlier notes may still be
+ringing. Use **↑** and **↓** to choose a pitch, then tap the center or press
+**Enter** to place it. You can also drag out a pitch and velocity, play a key
+from **A–K**, or tap the interval moon. Erasing the last voice leaves the step
+in focus. Moving through empty steps alone never writes into the phrase.
 
 The right moon turns an octave into twelve positions. Its top marks the root.
 The small ring marks the bass. Tap a lit degree to select it, or tap a dim

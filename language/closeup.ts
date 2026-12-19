@@ -7,7 +7,9 @@ type Host = {
   commit(hit: Hit | null): void;
   restore(): void;
   dismiss(): void;
-  advance(direction: number): void;
+  advance(steps: number): void;
+  keyNote(key: string): Hit | undefined;
+  openSky(p: Point): boolean;
   fold(): boolean;
   focus(step: number, member: number): void;
   outside(e: PointerEvent): void;
@@ -33,6 +35,10 @@ export function closeup(root: HTMLElement, host: Host) {
     reading = get("reading"),
     field = get("field");
   let targets: (Point & { step: number; member: number; here: boolean })[] = [];
+  let drift = 0;
+  // The prospective pitch of a rest lives only on this surface.
+  let rest = false,
+    wasRest = false;
   let step = 0;
   let hit: Hit,
     index = 0,
@@ -46,16 +52,23 @@ export function closeup(root: HTMLElement, host: Host) {
     const { voices, root: tonic, reading: chord, readings } = harmony(hit.notes, preferred);
     const focus = voices.find((v) => v.index === index);
     const multiple = voices.length > 1;
-    reading.textContent = chord
-      ? letter(tonic) + " " + chord.quality + (readings.length > 1 ? " ↻" : "")
-      : multiple
-        ? "Intervals above bass"
-        : name(current()) + " · intervals";
+    root.classList.toggle("rest", rest);
+    pad.setAttribute("aria-label", rest ? "Add " + name(current()) : "Drag pitch and velocity, tap to hear");
+    get("add-label").textContent = rest ? "Add note" : "Add voice";
+    reading.textContent = rest
+      ? "Choose a pitch"
+      : chord
+        ? letter(tonic) + " " + chord.quality + (readings.length > 1 ? " ↻" : "")
+        : multiple
+          ? "Intervals above bass"
+          : name(current()) + " · intervals";
     reading.toggleAttribute("disabled", readings.length < 2);
     reading.title = readings.length > 1 ? "Try another reading" : "";
-    get("bass").textContent = multiple
-      ? [chord?.inversion, name(voices[0]?.pitch ?? 0) + " in bass"].filter(Boolean).join(" · ")
-      : "Tap a degree to add a voice";
+    get("bass").textContent = rest
+      ? "Tap a degree to play it"
+      : multiple
+        ? [chord?.inversion, name(voices[0]?.pitch ?? 0) + " in bass"].filter(Boolean).join(" · ")
+        : "Tap a degree to add a voice";
     const point = (i: number, r: number) => [
       100 + Math.sin((i * Math.PI) / 6) * r,
       100 - Math.cos((i * Math.PI) / 6) * r,
@@ -70,14 +83,22 @@ export function closeup(root: HTMLElement, host: Host) {
     for (let i = 0; i < 12; i++) {
       const [x, y] = point(i, 73),
         voice = voices.find((v) => v.interval === i);
-      const color = i === focus?.interval ? "#f7d69f" : voice ? "#9ee1d3" : "#617796";
+      const color = rest
+        ? i === 0
+          ? "#f7d69f"
+          : "#96b5cc"
+        : i === focus?.interval
+          ? "#f7d69f"
+          : voice
+            ? "#9ee1d3"
+            : "#617796";
       svg += `<circle cx="${x}" cy="${y}" r="${voice ? 5.5 : 2.5}" fill="${color}"/>`;
       if (multiple && i === voices[0]?.interval)
         svg += `<circle cx="${x}" cy="${y}" r="10" fill="none" stroke="${color}" stroke-width="1.5"/>`;
       const [a, b] = point(i, 91);
       svg += `<text x="${a}" y="${b}" fill="${color}">${voice?.degree ?? degrees[i]}</text>`;
     }
-    svg += `<text x="100" y="101" font-size="24" font-weight="600" fill="#ffdfac">${focus?.degree}</text>`;
+    svg += `<text x="100" y="101" font-size="24" font-weight="600" fill="#ffdfac">${rest ? name(current()) : focus?.degree}</text>`;
     chart.innerHTML = '<svg aria-hidden="true" viewBox="0 0 200 200">' + svg + "</svg>";
     const tones = voices
       .filter((v) => v.index !== index)
@@ -95,7 +116,7 @@ export function closeup(root: HTMLElement, host: Host) {
     get("add").toggleAttribute("disabled", voices.length >= 8);
     get("remove").textContent = multiple ? "Remove voice" : "Erase";
     get("pitch").textContent = name(current());
-    get("velocity").textContent = "vel " + units(hit, index);
+    get("velocity").textContent = rest ? "rest" : "vel " + units(hit, index);
     pad.style.setProperty("--level", String(level(hit, index) * 360) + "deg");
     host.wake();
   }
@@ -105,9 +126,11 @@ export function closeup(root: HTMLElement, host: Host) {
       .querySelector("i")
       ?.replaceChildren(curved ? "⇥" : "↶");
   }
-  function open(h: Hit, voice: number, at: number, part: string, curved: boolean) {
+  function open(h: Hit, voice: number, at: number, part: string, curved: boolean, empty: boolean) {
+    rest = empty;
     shape(curved);
     if (!visible()) {
+      drift = 0;
       field.style.opacity = "0";
       field.inert = true;
     }
@@ -165,6 +188,7 @@ export function closeup(root: HTMLElement, host: Host) {
     }
   }
   function begin(p: Point) {
+    wasRest = rest;
     initial = hit;
     origin = p;
   }
@@ -173,8 +197,10 @@ export function closeup(root: HTMLElement, host: Host) {
     const next = tune(initial, index, change(origin.y - p.y, rise), change(p.x - origin.x, 2.5));
     if (current() === next.notes[index] && level(next, index) === level(hit, index)) return;
     hit = next;
+    const returned = current() === initial.notes[index] && level(initial, index) === level(hit, index);
+    rest = wasRest && returned;
     draw();
-    if (current() === initial.notes[index] && level(initial, index) === level(hit, index)) host.restore();
+    if (returned) host.restore();
     else host.preview(hit);
   }
   function finish() {
@@ -188,6 +214,7 @@ export function closeup(root: HTMLElement, host: Host) {
     origin = undefined;
     owner = undefined;
     hit = initial;
+    rest = wasRest;
     host.restore();
     draw();
   }
@@ -204,10 +231,13 @@ export function closeup(root: HTMLElement, host: Host) {
   }
   function apply(next: Hit | null, voice = index) {
     if (!next) {
-      close();
+      rest = true;
+      index = 0;
       host.commit(null);
+      draw();
       return;
     }
+    rest = false;
     hit = next;
     index = voice;
     host.commit(hit);
@@ -216,13 +246,18 @@ export function closeup(root: HTMLElement, host: Host) {
   }
   function nudge(pitch: number, velocity: number) {
     const next = tune(hit, index, pitch, velocity);
+    if (rest) {
+      hit = next;
+      draw();
+      return;
+    }
     if (next.notes[index] !== current() || level(next, index) !== level(hit, index)) apply(next);
   }
   function key(e: KeyboardEvent) {
     if (!visible()) return false;
     const k = e.key;
     if (k === "Shift") return true;
-    if (k === "Escape") {
+    if (k === "Escape" || (k === "-" && !e.metaKey && !e.ctrlKey)) {
       if (origin) cancel();
       else close();
       return true;
@@ -240,6 +275,12 @@ export function closeup(root: HTMLElement, host: Host) {
       host.advance(k === "[" ? -1 : 1);
       return true;
     }
+    const played = host.keyNote(k.toLowerCase());
+    if (played) {
+      apply(tune(hit, index, (played.notes[0] ?? current()) - current(), 0));
+      return true;
+    }
+    if (k === "Tab" && rest) return true;
     if (k === "Tab") {
       const seq = harmony(hit.notes).voices.map((v) => v.index);
       select(seq[(seq.indexOf(index) + (e.shiftKey ? -1 : 1) + seq.length) % seq.length] ?? 0);
@@ -247,8 +288,10 @@ export function closeup(root: HTMLElement, host: Host) {
       nudge((k === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1), 0);
     else if (k === "ArrowLeft" || k === "ArrowRight")
       nudge(0, (k === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 8 : 1));
-    else if (k === "Enter") host.hear(hit);
-    else if (k === " ") return false;
+    else if (k === "Enter") {
+      if (rest) apply(hit);
+      else host.hear(hit);
+    } else if (k === " ") return false;
     else {
       close();
       return false;
@@ -264,6 +307,10 @@ export function closeup(root: HTMLElement, host: Host) {
       dy = e.clientY - box.y - box.height / 2;
     if (Math.hypot(dx, dy) < box.width * 0.19) return;
     const interval = (Math.round((6 * Math.atan2(dx, -dy)) / Math.PI) + 12) % 12;
+    if (rest) {
+      apply(tune(hit, 0, current() + interval <= 127 ? interval : interval - 12, 0));
+      return;
+    }
     const { voices, root: base } = harmony(hit.notes, preferred);
     const matching = voices.filter((v) => v.interval === interval);
     const voice = matching[(matching.findIndex((v) => v.index === index) + 1) % matching.length];
@@ -287,19 +334,51 @@ export function closeup(root: HTMLElement, host: Host) {
       if (h.reading) preferred = h.readings[(h.readings.indexOf(h.reading) + 1) % h.readings.length]?.root;
       draw();
     }
-    if ("add" in d && hit.notes.length < 8) apply(addVoice(hit, index), hit.notes.length);
-    if ("erase" in d) apply(removeVoice(hit, index), Math.max(0, index - 1));
+    if ("add" in d && rest) apply(hit);
+    else if ("add" in d && hit.notes.length < 8) apply(addVoice(hit, index), hit.notes.length);
+    if ("erase" in d && !rest) apply(removeVoice(hit, index), Math.max(0, index - 1));
     if ("nudge" in d) nudge(0, Number(d.nudge));
   };
-  field.onpointerdown = (e) => {
-    if (origin || e.target !== field) return;
-    const near = targets
+  function neighbor(e: MouseEvent) {
+    return targets
       .filter((q) => q.step !== step && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 20)
       .sort(
         (a, b) => Math.hypot(e.clientX - a.x, e.clientY - a.y) - Math.hypot(e.clientX - b.x, e.clientY - b.y),
       )[0];
+  }
+  field.onpointerup = (e) => {
+    if (origin || e.target !== field) return;
+    const near = neighbor(e);
     if (near) host.focus(near.step, near.member);
     else host.outside(e);
+  };
+  field.onwheel = (e) => {
+    if (
+      e.target !== field ||
+      origin ||
+      field.inert ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      neighbor(e) ||
+      !host.openSky({ x: e.clientX, y: e.clientY })
+    )
+      return;
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (!delta) return;
+    e.preventDefault();
+    // Keep the browser's full wheel stream, including momentum.
+    if (e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) {
+      drift = 0;
+      host.advance(Math.sign(delta) * Math.max(1, Math.round(Math.abs(delta) / 3)));
+      return;
+    }
+    const pixelsPerStep = 54;
+    drift += delta;
+    // Measure from the nearest step so reversing by a full step always moves one.
+    const steps = Math.round(drift / pixelsPerStep);
+    drift -= steps * pixelsPerStep;
+    if (steps) host.advance(steps);
   };
   pad.onpointerdown = (e) => {
     if (origin || e.button !== 0) return;
@@ -314,8 +393,12 @@ export function closeup(root: HTMLElement, host: Host) {
   pad.onpointerup = (e) => {
     if (e.pointerId === owner) {
       move(e);
-      if (origin && Math.hypot(e.x - origin.x, e.y - origin.y) < 6) host.hear(hit);
+      const tap = origin && Math.hypot(e.x - origin.x, e.y - origin.y) < 6;
       finish();
+      if (tap) {
+        if (rest) apply(hit);
+        else host.hear(hit);
+      }
     }
   };
   pad.onlostpointercapture = pad.onpointercancel = (e) => {
@@ -326,6 +409,8 @@ export function closeup(root: HTMLElement, host: Host) {
     open,
     place,
     close,
+    cancel,
+    shape,
     visible,
     begin,
     move,
@@ -333,5 +418,7 @@ export function closeup(root: HTMLElement, host: Host) {
     key,
     active: () => origin !== undefined,
     voice: () => index,
+    anchor: () => hit,
+    isRest: () => rest,
   };
 }
