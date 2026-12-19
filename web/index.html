@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="sky.css">
 
     <link rel="stylesheet" href="orbit.css">
+    <link rel="stylesheet" href="source.css">
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -51,6 +52,15 @@
         <button type="button" id="undo" title="Undo">↶</button>
         <button type="button" id="redo" title="Redo">↷</button>
         <button type="button" id="arrange">Arrange</button>
+        <button
+          type="button"
+          id="source-button"
+          aria-keyshortcuts="`"
+          aria-controls="source-panel"
+          aria-pressed="false"
+        >
+          Source<kbd>`</kbd>
+        </button>
         <button type="button" id="actions" aria-keyshortcuts="Q">Actions<kbd>Q</kbd></button>
       </nav>
     </header>
@@ -58,6 +68,28 @@
     <div class="branch" id="left"></div>
     <div class="branch" id="right"></div>
     <div id="crumb"></div>
+    <section id="source-panel" hidden aria-label="Musical source">
+      <div id="source-title">
+        <span id="source-name"></span>
+        <span role="status" id="source-status"></span>
+        <button id="source-close" type="button">Esc</button>
+      </div>
+      <div id="source-body">
+        <div id="source-field">
+          <pre id="source-ink" aria-hidden="true"></pre>
+          <textarea
+            id="phrase"
+            aria-label="Phrase definition"
+            maxlength="32768"
+            wrap="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+          ></textarea>
+        </div>
+        <div id="source-links"></div>
+      </div>
+    </section>
     <footer id="hints"></footer>
     <input hidden id="load" type="file" accept=".json">
   </body>

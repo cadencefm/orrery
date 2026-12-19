@@ -81,3 +81,94 @@ test("the export worker renders both stereo channels", async ({ page }) => {
     expect(peak).toBeGreaterThan(0);
   }
 });
+
+test("source and orbit share playback, drafts, focused links and undo", async ({ page }) => {
+  await page.goto("./?crossings");
+  const position = page.locator("#pos"),
+    editor = page.getByRole("textbox", { name: "Phrase definition" });
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Backquote");
+  const original = await editor.inputValue();
+  expect(original).toContain("glass = [C4");
+  const before = await position.innerText();
+  await editor.fill("glass = [C");
+  await expect(editor).toHaveAttribute("aria-invalid", "true");
+  await expect(position).not.toHaveText(before);
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveValue(original);
+  const edit = original.replace("C5", ".") + " // keep the gap";
+  await editor.fill(edit);
+  await expect(editor).toHaveValue(edit);
+  await page.keyboard.press("Control+z");
+  await expect(editor).toHaveValue(original);
+  await page.keyboard.press("Control+Shift+z");
+  await expect(editor).toHaveValue(edit);
+  await page.locator("#source-links").getByText("Reverse 2").click();
+  await expect(editor).toHaveValue("mirror = glass | cut 0 8 | reverse");
+  await page.keyboard.press("a");
+  await expect(editor).toHaveValue(/reverse \| set 0 C4$/);
+  await page.keyboard.press("Control+z");
+  await expect(editor).toHaveValue("mirror = glass | cut 0 8 | reverse");
+  await page.locator("#source-links").getByText("Glass 1").click();
+  await expect(editor).toHaveValue(edit);
+  const json = await save(page, "Save JSON");
+  expect(JSON.parse(json).nodes[0].source).toBe(edit);
+  await page.keyboard.press("Backquote");
+  await expect(editor).toBeHidden();
+});
+
+test("one pitch drag is one source edit in each projection", async ({ page }) => {
+  await page.goto("./?crossings");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Backquote");
+  const editor = page.locator("#phrase");
+  const text = await editor.inputValue();
+  const { width, height } = await page.locator("#sky").boundingBox();
+  const x = width / 2,
+    y = height * 0.512,
+    r = Math.min((height - 194) * 0.411, width * 0.193, 335);
+  const down = async (px, py) => {
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+  };
+  await down(x, y - 0.39 * r);
+  await page.mouse.move(x, y - 0.53 * r, { steps: 5 });
+  await page.mouse.up();
+  await expect(editor).toHaveValue(text.replace("C4", "F#4"));
+  await page.keyboard.press("Control+z");
+  await expect(editor).toHaveValue(text);
+  await page.keyboard.press("u");
+  await expect(page.locator("#sky")).toHaveAttribute("aria-label", /grid/);
+  const left = x - Math.min(width * 0.49, r * 3.24) / 2;
+  await down(left + 2, y + r * 0.59);
+  await page.mouse.move(left + 2, y + r * 0.3, { steps: 5 });
+  await page.mouse.up();
+  await expect(editor).toHaveValue(text.replace("C4", "F#4"));
+  await page.keyboard.press("Control+z");
+  await expect(editor).toHaveValue(text);
+});
+
+test("pulling an arc names a child and undo removes the use", async ({ page }) => {
+  await page.goto("./?crossings");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Backquote");
+  const { width, height } = await page.locator("#sky").boundingBox();
+  const x = width / 2,
+    y = height * 0.512,
+    r = Math.min((height - 194) * 0.411, width * 0.193, 335);
+  const links = page.locator("#source-links");
+  await page.keyboard.down("Shift");
+  await page.mouse.move(x - r * 0.71, y);
+  await page.mouse.down();
+  await page.mouse.move(x - r * 0.5, y - r * 0.5, { steps: 6 });
+  await page.mouse.move(x - r * 1.6, y - r * 0.82, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  const child = links.getByText("Slice 7");
+  await expect(child).toBeVisible();
+  await child.click();
+  await expect(page.locator("#phrase")).toHaveValue(/ = glass \| cut 12 3/);
+  await page.keyboard.press("Control+z");
+  await expect(child).toHaveCount(0);
+  await expect(page.locator("#source-name")).toHaveText("Glass 1");
+});

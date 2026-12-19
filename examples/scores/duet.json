@@ -1,0 +1,121 @@
+{
+  "layer": {
+    "left": {
+      "layer": {
+        "pitch": {
+          "sequence": [
+            {
+              "extent": 1920,
+              "value": {
+                "note": 50
+              }
+            },
+            {
+              "extent": 1920,
+              "value": {
+                "note": 46
+              }
+            },
+            {
+              "extent": 1920,
+              "value": {
+                "note": 53
+              }
+            },
+            {
+              "extent": 1920,
+              "value": {
+                "note": 48
+              }
+            }
+          ]
+        },
+        "strike": {
+          "repeat": 8,
+          "of": {
+            "extent": 960,
+            "trigger": true
+          }
+        }
+      }
+    },
+    "right": {
+      "layer": {
+        "pitch": {
+          "sequence": [
+            {
+              "extent": 960,
+              "value": {
+                "note": 69
+              }
+            },
+            {
+              "extent": 960,
+              "value": {
+                "note": 72
+              }
+            },
+            {
+              "extent": 960,
+              "value": {
+                "note": 74
+              }
+            },
+            {
+              "extent": 960,
+              "value": {
+                "note": 65
+              }
+            },
+            {
+              "extent": 960,
+              "value": {
+                "note": 69
+              }
+            },
+            {
+              "extent": 960,
+              "value": {
+                "note": 72
+              }
+            },
+            {
+              "extent": 960,
+              "value": {
+                "note": 67
+              }
+            },
+            {
+              "extent": 960,
+              "value": {
+                "note": 64
+              }
+            }
+          ]
+        },
+        "strike": {
+          "repeat": 4,
+          "of": {
+            "sequence": [
+              {
+                "rest": 480
+              },
+              {
+                "extent": 720,
+                "trigger": true
+              },
+              {
+                "extent": 480,
+                "trigger": true
+              },
+              {
+                "extent": 240,
+                "trigger": true
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

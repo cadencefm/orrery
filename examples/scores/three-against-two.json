@@ -1,0 +1,12 @@
+{
+  "layer": [
+    {
+      "repeat": 3,
+      "of": { "sequence": [{ "extent": 40, "value": 0.75 }, { "rest": 280 }] }
+    },
+    {
+      "repeat": 2,
+      "of": { "sequence": [{ "extent": 240, "value": 0 }, { "rest": 240 }] }
+    }
+  ]
+}

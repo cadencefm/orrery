@@ -13,6 +13,8 @@ import {
   hues,
   mid,
   mint,
+  noteZ,
+  partPhase,
   radial,
   targetRing,
   tint,
@@ -21,6 +23,8 @@ import {
 import { player } from "./audio.js";
 import { clamp, dist, mix } from "./bend.js";
 import { descend, neighborhood, pathTo } from "./branches.js";
+import { bindDerived, definition, editBinding, projectFile, readProject } from "./compiled/document.js";
+import { sourceLens } from "./compiled/lens.js";
 import { confluence } from "./confluence.js";
 import {
   blank,
@@ -56,11 +60,10 @@ const $ = (id) => document.getElementById(id),
   sky = $("sky"),
   ctx = sky.getContext("2d");
 const args = new URLSearchParams(location.search);
-const seed = await fetch("./Crossings.json").then((r) => r.json());
-seed.name = "Crossings";
+const seed = readProject(await fetch("./Crossings.json").then((r) => r.json()));
 const study = args.has("trace") || args.has("deep");
 const example = args.has("crossings")
-  ? seed
+  ? structuredClone(seed)
   : args.has("tidelines")
     ? tidelines()
     : args.has("blank")
@@ -72,7 +75,7 @@ const store = "open-score.orrery.sketch";
 function open() {
   if (example) return example;
   try {
-    const d = JSON.parse(localStorage.getItem(store));
+    const d = readProject(JSON.parse(localStorage.getItem(store)));
     compile(d);
     return d;
   } catch {
@@ -87,7 +90,7 @@ let paths = emptyPath(),
   locked = false;
 let data = open(),
   model = compile(data),
-  view = args.has("deep") ? "p50" : study || args.has("crossings") ? "p8" : "root",
+  view = args.has("deep") ? "p50" : study ? "p8" : args.has("crossings") ? "p2" : "root",
   pos = model.table.get(view)?.start ?? 0,
   loop = false,
   solo = null;
@@ -105,7 +108,7 @@ let W,
   choice,
   transition,
   travel;
-let tracing = study || args.has("crossings"),
+let tracing = study,
   just = null;
 let toast = "",
   timer,
@@ -151,7 +154,7 @@ function publish() {
 function storeNow() {
   if (example) return;
   try {
-    localStorage.setItem(store, JSON.stringify(data));
+    localStorage.setItem(store, JSON.stringify(projectFile(data)));
   } catch {
     say("Autosave unavailable · download a project copy");
   }
@@ -195,6 +198,7 @@ function edit(fn) {
 function undo(a, b) {
   arranged = false;
   if (!a.length) return;
+  source.reset();
   b.push({ data, focus: view });
   const entry = a.pop();
   data = entry.data;
@@ -462,7 +466,7 @@ function wake() {
 function resize() {
   wheel.refresh();
   W = innerWidth;
-  H = innerHeight;
+  H = innerHeight - source.offset();
   const d = Math.min(2, devicePixelRatio);
   for (const el of [sky, $("grain")]) {
     el.width = W * d;
@@ -487,6 +491,8 @@ function paint(t) {
     nodes = welcome(W, H);
     return;
   }
+  if (source.active() && item())
+    source.illuminate(audio.playing ? Math.floor(partPhase(item(), pos) * item().length) : -1);
   if (arranged) {
     cells = arrange({ model, pos, hover }, W, H);
     if (audio.playing) wake();
@@ -522,6 +528,14 @@ function paint(t) {
   }
   const main = nodes[0];
   geo = dial(main);
+  const format = main.bend === 1 ? "grid" : "orbit";
+  if (sky.dataset.format !== format) {
+    sky.dataset.format = format;
+    sky.setAttribute(
+      "aria-label",
+      "Orrery " + format + ". Space plays, Enter cues the selected section. Escape returns.",
+    );
+  }
   const layerName = sec() && !item() ? descend(roots().right, paths.right).parents.at(-1)?.name : null;
   document.body.classList.toggle("pulling", drag?.type === "pull");
   const state = {
@@ -603,6 +617,70 @@ function info(el, t) {
   el.append(s);
 }
 const wheel = radialMenu($("orbit-menu"), say);
+const source = sourceLens({
+  resize,
+  go,
+  select(step) {
+    cursor = step;
+    if (tracing) {
+      held = step;
+      locked = true;
+    }
+    hover = null;
+    wake();
+  },
+  change(text, continuing) {
+    const previous = data;
+    const candidate = structuredClone(data);
+    editBinding(candidate, view, text);
+    const next = compile(candidate);
+    data = candidate;
+    model = next;
+    cursor = mod(cursor, item().length);
+    if (held !== null) held = mod(held, item().length);
+    selection = null;
+    paths = emptyPath();
+    trail = [];
+    publish();
+    if (continuing && past.length && !future.length) {
+      storeNow();
+      sync();
+    } else record(previous);
+  },
+});
+function showSource() {
+  $("source-button").hidden = !data.nodes.length;
+  if (!source.active()) return;
+  const a = item();
+  const neighbor = (id) => ({ id, label: title(id) });
+  const span = scope();
+  const links = a
+    ? data.nodes.filter((n) => inputs(n).includes(view)).map((n) => neighbor(n.id))
+    : model.sections
+        .filter((s) => s.start >= span.start && s.end <= span.end)
+        .flatMap((s) => s.parts.map(neighbor));
+  source.show({
+    id: view,
+    title: title(view),
+    text: a ? definition(data, a.n) : "",
+    length: a?.length ?? 0,
+    phase: a?.n.phase ?? 0,
+    step: held ?? cursor,
+    inputs: a ? inputs(a.n).map(neighbor) : [],
+    uses: links,
+  });
+}
+function toggleSource() {
+  if (drag || !data.nodes.length || wheel.visible()) return;
+  source.toggle();
+  showSource();
+  if (source.active() && item() && !source.unfinished()) {
+    $("phrase").focus({ preventScroll: true });
+    source.reveal();
+  }
+}
+$("source-button").onclick = toggleSource;
+
 function doOnce(label, key, run, color, detail) {
   return action(
     label,
@@ -738,7 +816,11 @@ function files() {
       doOnce(
         "Save JSON",
         "s",
-        () => saveFile(new Blob([JSON.stringify(data)], { type: "application/json" }), data.name + ".json"),
+        () =>
+          saveFile(
+            new Blob([JSON.stringify(projectFile(data))], { type: "application/json" }),
+            data.name + ".json",
+          ),
         mint,
       ),
       doOnce("Export WAV", "w", wav, mint),
@@ -976,6 +1058,8 @@ function saveFile(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4500);
 }
 function replace(d) {
+  source.reset();
+  if (source.active()) source.toggle();
   arranged = false;
   compile(d);
   tracing = false;
@@ -1002,7 +1086,7 @@ $("load").onchange = async (e) => {
   if (!f) return;
   try {
     if (f.size > 4000000) throw Error("Project too large");
-    replace(JSON.parse(await f.text()));
+    replace(readProject(JSON.parse(await f.text())));
   } catch (err) {
     say(err.message);
   }
@@ -1022,7 +1106,9 @@ function link(mode = "slice", target = null, destination = sec(), shift = 0, whe
   if (
     edit(() => {
       const s = destination ?? section(data);
-      id = derive(data, s, recipe(a, range(), mode, target), target?.voice, shift).id;
+      const child = derive(data, s, recipe(a, range(), mode, target), target?.voice, shift);
+      bindDerived(data, child);
+      id = child.id;
     })
   ) {
     clear();
@@ -1108,6 +1194,7 @@ function trace() {
   sync();
 }
 function sync() {
+  showSource();
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
   $("loop").setAttribute("aria-pressed", !!loop);
@@ -1308,6 +1395,7 @@ function noteAt(z, old) {
 function setNote(i, n) {
   editSlot(item(), i, n);
   update();
+  showSource();
 }
 function sliceMode() {
   tracing = false;
@@ -1381,6 +1469,8 @@ function begin(e, g) {
   wake();
 }
 sky.onpointerdown = (e) => {
+  if (source.unfinished()) return;
+  $("phrase").blur();
   if (drag || transition || travel) return;
 
   toast = "";
@@ -1466,6 +1556,7 @@ sky.onpointerdown = (e) => {
   if (tracing && h.step !== undefined && !selection && !slicing && !e.shiftKey && e.button === 0) {
     locked = !locked || held !== h.step;
     held = cursor = h.step;
+    showSource();
     hover = null;
     hints();
     wake();
@@ -1645,6 +1736,7 @@ sky.onpointerup = (e) => {
   sync();
 };
 sky.onwheel = (e) => {
+  if (source.unfinished()) return;
   const h = hit(point(e));
   if (!h) return;
   e.preventDefault();
@@ -1676,10 +1768,44 @@ function input(p) {
   edit(() => editSlot(a, cursor, p === null ? null : note(p)));
   if (p !== null) listen(note(p));
   cursor = (cursor + 1) % a.length;
+  showSource();
   wake();
 }
 globalThis.onkeydown = (e) => {
-  if (e.target.tagName === "INPUT" || e.repeat) return;
+  if (e.target.tagName === "INPUT" || e.repeat || e.isComposing) return;
+  if (e.key === "Escape" && drag) {
+    up();
+    return;
+  }
+  if (source.unfinished()) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      play();
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      source.reset();
+    }
+    return;
+  }
+  if (e.key === "`" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    toggleSource();
+    return;
+  }
+  if (e.key === "Escape" && source.active() && !wheel.visible() && !selection && !slicing) {
+    e.preventDefault();
+    toggleSource();
+    sky.focus();
+    return;
+  }
+  if (e.target === $("phrase")) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      play();
+    }
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
+  }
   const k = e.key.toLowerCase();
   if (wheel.visible() && (e.ctrlKey || e.metaKey || e.altKey)) return;
   if (wheel.key(k, e)) {
@@ -1743,6 +1869,7 @@ globalThis.onkeydown = (e) => {
       hover = null;
       hints();
     }
+    showSource();
     wake();
     return;
   }

@@ -208,6 +208,11 @@ function trace(g, slots, i, base, big, play, edits = {}, phase = 0, shadow = [])
 function spanColor(model, s) {
   return s.children ? gold : hues[model.sections.indexOf(s) % hues.length];
 }
+export function partPhase(part, pos) {
+  return pos >= part.start && pos < part.end
+    ? mod((pos - part.start) * 16 + (part.n.entry ?? 0), part.length) / part.length
+    : -1;
+}
 export function draw(o, g, state, big = false) {
   const { x, y, r, id } = o;
   const { hover, model, playing, pos, selection, cursor, base } = state;
@@ -219,11 +224,10 @@ export function draw(o, g, state, big = false) {
   const color = o.color ?? gold;
   const timing = item ?? span;
   const ticks = (pos - timing.start) * 16;
-  const play =
-    pos >= timing.start && pos < timing.end
-      ? item
-        ? mod(ticks + (item.n.entry ?? 0), item.length) / item.length
-        : ticks / 16 / (timing.end - timing.start)
+  const play = item
+    ? partPhase(item, pos)
+    : pos >= timing.start && pos < timing.end
+      ? (pos - timing.start) / (timing.end - timing.start)
       : -1;
   const on = play >= 0 && playing;
   c.save();

@@ -3,12 +3,18 @@
   "files": {
     "includes": [
       "web/**",
+      "music/**",
+      "examples/scores/**",
       "test/**",
       "tools/**",
       "e2e/**",
       "playwright.config.mjs",
       "package.json",
-      "biome.json"
+      "tsconfig.json",
+      "biome.json",
+      "language/**",
+      "tsconfig.web.json",
+      "!!web/compiled"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 110 },

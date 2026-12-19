@@ -1,0 +1,69 @@
+{
+  "layer": {
+    "melody": {
+      "repeat": 2,
+      "of": {
+        "sequence": [
+          {
+            "extent": 480,
+            "value": {
+              "note": 62
+            }
+          },
+          {
+            "extent": 480,
+            "value": {
+              "note": 65
+            }
+          },
+          {
+            "extent": 480,
+            "value": {
+              "note": 69
+            }
+          },
+          {
+            "extent": 480,
+            "value": {
+              "note": 72
+            }
+          },
+          {
+            "extent": 480,
+            "value": {
+              "note": 67
+            }
+          }
+        ]
+      }
+    },
+    "regular": {
+      "repeat": 10,
+      "of": {
+        "extent": 480,
+        "trigger": true
+      }
+    },
+    "gap": {
+      "sequence": [
+        {
+          "repeat": 2,
+          "of": {
+            "extent": 480,
+            "trigger": true
+          }
+        },
+        {
+          "rest": 480
+        },
+        {
+          "repeat": 7,
+          "of": {
+            "extent": 480,
+            "trigger": true
+          }
+        }
+      ]
+    }
+  }
+}

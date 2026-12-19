@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readProject } from "../language/document.ts";
 import { descend, neighborhood, pathTo, relatives } from "../web/branches.js";
 import { confluence } from "../web/confluence.js";
 import { blank, compile, derive, editSlot, inputs, make, recipe, section, traceStep } from "../web/garden.js";
 
-const seed = JSON.parse(readFileSync(new URL("../web/Crossings.json", import.meta.url)));
+const seed = readProject(JSON.parse(readFileSync(new URL("../web/Crossings.json", import.meta.url))));
 const d = confluence(seed);
 const m = compile(d);
 function check(list) {

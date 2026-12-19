@@ -1,6 +1,6 @@
 # Developing Orrery
 
-Orrery is a static site. The JavaScript in `web/` is exactly what the browser runs.
+Orrery is a static site. The browser runs the modules in `web/`, including TypeScript emitted into `web/compiled/` by `npm run build`.
 Node and npm provide the development server, checks and browser tests.
 
 ## Start a session
@@ -16,13 +16,62 @@ npm run dev
 
 Open [localhost:8001](http://localhost:8001/). The server binds to loopback and serves
 only `web/`. Reload when you're ready to hear a change. Automatic reloads would
-interrupt playback and discard unsaved work in an example.
+interrupt playback and discard unsaved work in an example. The dev and browser test
+scripts compile `language/` before starting. Run `npm run build` after editing TypeScript
+while the server is already running. Generated modules stay out of Git.
 
 To exercise the site under a project path, run
 `npm run dev -- --port 8080 --base /orrery/` and open
 [localhost:8080/orrery/](http://localhost:8080/orrery/). Ports have separate browser storage.
 Keep asset, worklet and worker URLs relative. Serve JavaScript modules with a JavaScript
 MIME type and use HTTPS outside localhost.
+
+## Work on the musical vocabulary
+
+Keep timing and binding studies in [examples/scores](examples/scores/) as JSON. Describe the
+musical behavior in [the specification](docs/spec/music.md) and exercise it through
+the public reader. Include a case where an edit or a change of temporal context
+makes the distinction audible or observable.
+
+The local reader, score command and their tests use strict TypeScript. Node runs
+erasable types directly. Use explicit `.ts` imports and validate external data
+before treating it as a musical expression. The [live phrase language](docs/spec/phrases.md)
+uses the same TypeScript toolchain. Its bindings compile to the editor’s phrase graph.
+The independent tick reader in `music/` can check the resulting performance.
+
+Start with [handwritten Crossings](examples/scores/crossings.json) for an example
+of reuse. Run `npm run scores -- --tick 7920 --trace examples/scores/crossings.json`
+to follow a pitch through two references. Compare it with the generated
+`generated/scores/crossings.json`, which writes out the derived parts.
+
+### Try the music from the editor
+
+Run `npm run transcribe` to generate local JSON studies of Crossings, Confluence
+and Tidelines in `generated/scores/`. The files are regenerated on every run.
+Keep hand-written examples in `examples/scores/`. Compare the two readings
+of Glass at the last bass attack of the first bar.
+
+```sh
+npm run scores -- --tick 3360 generated/scores/crossings.json
+npm run scores -- --tick 3360 generated/scores/crossings-hold.json
+```
+
+The first keeps a pitch for one sixteenth and writes a single rest for the
+remaining gap. The second holds it through the gap until the next pitch or
+the end of that phrase. A strike advances straight to the next strike. Each
+reading uses the same gate durations, so a held pitch can remain available
+to another clock after the original sound ends.
+
+[The adapter](tools/live-scores.mjs) reads resolved parts. [The transcription](tools/transcription.ts)
+keeps section and part names, repeated cycles, rotations, chords and dynamics.
+It writes a final partial turn as a literal prefix. Linked transformations and
+local edits are already resolved. The browser still supplies tempo, instruments
+and mix for listening. These expressions cannot restore an editable project.
+
+The report separates stored expressions from visits counted through repeats.
+It compares attack positions, pitches, effective velocities and rounded gate
+lengths with the browser schedule as a diagnostic. Try changing a pairing
+or a rest to find what the performance alone cannot tell you.
 
 ## Check a change
 
@@ -32,6 +81,9 @@ system libraries as well. Rerun the browser install after upgrading Playwright.
 
 | Command | Use |
 | --- | --- |
+| `npm run build` | Compile the browser language modules. |
+| `npm run scores` | Inspect the JSON examples in the [musical expression draft](docs/spec/music.md). |
+| `npm run typecheck` | Check strict TypeScript without emitting JavaScript. |
 | `npm test` | Run the Node tests for composition, timing, navigation and audio. |
 | `npm run test:watch` | Rerun affected tests while editing. |
 | `npm run test:browser` | Drive the editor in headless Chromium with muted output. |
@@ -45,7 +97,7 @@ Inspect a trace with `npx playwright show-trace <path-to-trace.zip>`.
 
 [CI](.github/workflows/check.yml) checks pull requests and pushes to main. It can also
 run manually. Only a push to `main` that passes verification publishes to GitHub Pages.
-The verification job packages `web/` and a separate deployment job receives the Pages
+The verification job builds and packages `web/` and a separate deployment job receives the Pages
 permissions. Both pull requests and manual runs stop after verification.
 
 The Pages source is GitHub Actions. Configure the custom domain in Pages settings.
@@ -55,6 +107,8 @@ DNS belongs to the domain owner. The workflow needs no cloud credentials.
 
 | To change | Start here |
 | --- | --- |
+| Source editing | [phrase.ts](language/phrase.ts) parses a binding. [document.ts](language/document.ts) resolves its inputs and patches the source. [lens.ts](language/lens.ts) owns the editing surface. |
+| The draft expression algebra | [expression.ts](music/expression.ts) owns the JSON vocabulary. [score.ts](music/score.ts) projects values and triggers. |
 | The meaning of a phrase, local edit or transformation | [garden.js](web/garden.js) resolves inputs and compiles timed events. [sequences.js](web/sequences.js) owns passage structure and selection intervals. |
 | What stays visible as you travel | [branches.js](web/branches.js) groups related parts. [moons.js](web/moons.js) places the corners and maps a click back to song time. |
 | How a gesture maps to music | [bend.js](web/bend.js) projects time and pitch into screen coordinates and back. [art.js](web/art.js) draws the score. |

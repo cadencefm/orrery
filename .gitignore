@@ -5,3 +5,5 @@ blob-report/
 coverage/
 .DS_Store
 *.log
+generated/scores/
+web/compiled/

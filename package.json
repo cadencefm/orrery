@@ -7,17 +7,25 @@
     "node": ">=24"
   },
   "scripts": {
+    "scores": "node tools/scores.ts",
+    "transcribe": "node tools/transcribe.mjs",
     "dev": "node tools/serve.mjs",
     "format": "biome format --write . && biome check --write --only=assist/source/organizeImports .",
     "lint": "biome check --diagnostic-level=warn --error-on-warnings .",
-    "test": "node --test test/*.test.mjs",
-    "test:watch": "node --test --watch test/*.test.mjs",
+    "test": "node --test test/*.test.mjs test/*.test.ts",
+    "test:watch": "node --test --watch test/*.test.mjs test/*.test.ts",
     "test:browser": "playwright test",
-    "check": "npm run lint && npm test && npm run test:browser"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:browser",
+    "build": "tsc -p tsconfig.web.json",
+    "predev": "npm run build",
+    "pretest:browser": "npm run build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@playwright/test": "1.66.1",
-    "sirv": "3.0.2"
+    "@types/node": "26.6.12",
+    "sirv": "3.0.2",
+    "typescript": "7.1.2"
   }
 }

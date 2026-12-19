@@ -20,6 +20,30 @@ Click the center of a ring, right-click open sky or press **Q** to see what you 
 do here. Use a petal's key or the arrows and Enter. **Esc** goes up one level.
 **Q** closes the wheel. Use **[** and **]** to page through long lists.
 
+## Play the source
+
+Open [Crossings](https://orrery.cadence.fm/?crossings). Start playback with **Space**.
+Press **backtick** or click **Source** to open the definition of Glass 1. From a
+section or the score, choose a part in the panel. **Backtick** closes the panel again.
+
+- Drag the first note outward. Its pitch changes in the text. Select a pitch in
+  the text to locate its step on the ring. Press **U** with the canvas focused
+  to try the same gesture on the grid.
+- Change the first `C5` to a dot. Listen to what disappears from the answer.
+  Choose **Reverse 2** under **Used by**. Its eight steps come from the start
+  of Glass, including rests. **From** takes you back.
+- Change a note on the Reverse ring. The new `set` is local to Reverse.
+  Point to it and press **I** to inherit that step again.
+- Shift-drag a few steps into empty sky. Open the new part under **Used by**
+  to see its `cut`. **Undo** removes the extraction.
+
+While typing, **⌘/Ctrl + Enter** toggles playback. A complete definition plays as
+you edit. If it’s incomplete, the last valid music continues. **Esc** restores
+that definition. Undo and redo work across text and gesture edits. Save JSON
+to keep a copy of your changes to an example.
+
+See [phrase notation](spec/phrases.md) for the writing conventions.
+
 ## Shape a phrase
 
 Time runs clockwise from the top. Click to place a note. Drag outward to raise
