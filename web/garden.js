@@ -1,3 +1,4 @@
+import { compileInstrument } from "./compiled/instrument.js";
 import { activeParts, clamp, dynamics, form, instruments, key, local, mod, piece } from "./score.js";
 import { sequences } from "./sequences.js";
 export const drums = (i) => i < 3 || i === 5;
@@ -75,6 +76,7 @@ export function derive(d, s, input, voice, shift = 0) {
       ? src.name
       : input.mode[0].toUpperCase() + input.mode.slice(1) + " " + (d.nodes.length + 1),
   );
+  if (src.instrument && voice === undefined) n.instrument = src.instrument;
   n.input = input;
   n.shift = shift;
   return n;
@@ -184,6 +186,17 @@ export function resolve(n, table) {
   const rotate = (arr) => arr.map((_, i) => arr[mod(i - n.phase, length)]);
   return { n, length, slots: rotate(slots), inherited: rotate(inherited), origins: rotate(origins) };
 }
+// Visit time is measured in sixteenths. A pitch can be held across several
+// ticks while the strike input cycles independently.
+export function stepAt(item, tick) {
+  const elapsed = tick + (item.n.entry ?? 0);
+  return mod(elapsed / (item.patch?.stretch ?? 1), item.length);
+}
+export function strikeAt(item, tick) {
+  const clock = item.patch?.clock;
+  if (clock && !clock[mod(tick + (item.n.entry ?? 0), clock.length)]) return null;
+  return item.slots[Math.floor(stepAt(item, tick))];
+}
 export function compile(d) {
   requireValue(
     validName(d.name) &&
@@ -209,7 +222,7 @@ export function compile(d) {
       /^p\d+$/.test(n.id) &&
         !table.has(n.id) &&
         validName(n.name) &&
-        integer(n.entry ?? 0, 0, 127) &&
+        integer(n.entry ?? 0, 0, 1000000000) &&
         integer(n.phase, -10000, 10000) &&
         integer(n.voice, 0, instruments.length - 1) &&
         integer(n.shift ?? 0, -36, 36) &&
@@ -218,8 +231,15 @@ export function compile(d) {
         n.level <= 1.5 &&
         Object.keys(n.notes).every((k) => integer(+k, 0, 127) && validEvent(n.notes[k])),
     );
-    table.set(n.id, resolve(n, table));
+    const resolved = resolve(n, table);
+    table.set(n.id, resolved);
     mix[n.id] = { ...instruments[n.voice], level: instruments[n.voice].level * n.level };
+    if (n.instrument !== undefined) {
+      const { patch, knobs } = compileInstrument(n.instrument, resolved.slots);
+      resolved.patch = patch;
+      resolved.knobs = knobs;
+      Object.assign(mix[n.id], { patch, name: patch.name, send: patch.delay, room: patch.room });
+    }
   }
   const bars = [],
     sections = [];
@@ -242,8 +262,8 @@ export function compile(d) {
       item.end = start + s.bars;
       item.s = s;
       for (let tick = 0; tick < s.bars * 16; tick++) {
-        const step = (tick + (item.n.entry ?? 0)) % item.length,
-          h = item.slots[step];
+        const step = Math.floor(stepAt(item, tick)),
+          h = strikeAt(item, tick);
         const volume = item.n.accents?.[tick] ?? 1;
         if (h && volume) {
           bars[start + Math.floor(tick / 16)].push({
@@ -317,9 +337,13 @@ export function pullBars(d, model, id, start, count) {
     for (const pid of s.parts) {
       const a = model.table.get(pid),
         src = a.n;
-      const offset = mod((src.entry ?? 0) + first * 16, a.length);
+      const entry = (src.entry ?? 0) + first * 16;
+      const offset = mod(entry, a.length);
       const length = bars <= 8 ? bars * 16 : a.length;
-      const n = derive(d, out, recipe(src, { start: offset, count: length }));
+      const n = a.patch
+        ? derive(d, out, recipe(src, { start: 0, count: a.length }, "link"))
+        : derive(d, out, recipe(src, { start: offset, count: length }));
+      if (a.patch) n.entry = entry;
       n.name = src.name;
       n.mute = src.mute;
       n.level = src.level;
@@ -339,7 +363,8 @@ export function pullBars(d, model, id, start, count) {
     if (!start) {
       for (const pid of s.parts) {
         const a = model.table.get(pid);
-        a.n.entry = mod((a.n.entry ?? 0) + end * 16, a.length);
+        const entry = (a.n.entry ?? 0) + end * 16;
+        a.n.entry = a.patch ? entry : mod(entry, a.length);
         if (a.n.accents) a.n.accents = a.n.accents.slice(end * 16);
       }
     }

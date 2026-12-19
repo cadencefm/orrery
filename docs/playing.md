@@ -20,6 +20,33 @@ Click the center of a ring, right-click open sky or press **Q** to see what you 
 do here. Use a petal's key or the arrows and Enter. **Esc** goes up one level.
 **Q** closes the wheel. Use **[** and **]** to page through long lists.
 
+## Play an instrument you can edit
+
+Open [Lumen](https://orrery.cadence.fm/?lumen) or choose **File → Lumen**.
+Press **Space**. The part called Seed supplies the melody and the shape of the
+oscillator. Drag a pitch outward and watch the wave in the upper left change.
+
+- **Oscillator** · Turn the gold dots around the wave to move its brightness
+  pattern forward or back without moving the notes.
+- **Envelope** · Drag right for a longer decay, up for a slower attack.
+- **Delay** and **Reverb** · Drag up to send more sound to either effect.
+  The diagrams show the repeat levels and the room’s decay.
+
+Click one of these circles to open its definition. The **Phrase** and
+**Instrument** buttons move between the notes and their sound. In the
+instrument, replace `[x .]` with `[. x]`. Listen for each strike a sixteenth
+later while the pitch ring keeps turning. **Esc** cancels a drag. **Undo**
+restores a completed gesture.
+
+To make your own, open a pitched part and choose **Listen… → Define sound**
+from its action wheel. You can also reach it from the Sound moon. Try changing
+`sine` to `triangle`. Selecting a catalog sound replaces the custom definition.
+Save JSON to keep the instrument with its phrase. When nearby parts occupy the
+sky, open **Source → Instrument** to focus on the signal controls. On small
+screens you can edit all the values in the text.
+
+See [instrument notation](spec/instruments.md) for the inputs and units.
+
 ## Play the source
 
 Open [Crossings](https://orrery.cadence.fm/?crossings). Start playback with **Space**.

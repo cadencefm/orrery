@@ -16,7 +16,7 @@ npm run dev
 
 Open [localhost:8001](http://localhost:8001/). The server binds to loopback and serves
 only `web/`. Reload when you're ready to hear a change. Automatic reloads would
-interrupt playback and discard unsaved work in an example. The dev and browser test
+interrupt playback and discard unsaved work in an example. The development, test and transcription
 scripts compile `language/` before starting. Run `npm run build` after editing TypeScript
 while the server is already running. Generated modules stay out of Git.
 
@@ -113,6 +113,7 @@ DNS belongs to the domain owner. The workflow needs no cloud credentials.
 | What stays visible as you travel | [branches.js](web/branches.js) groups related parts. [moons.js](web/moons.js) places the corners and maps a click back to song time. |
 | How a gesture maps to music | [bend.js](web/bend.js) projects time and pitch into screen coordinates and back. [art.js](web/art.js) draws the score. |
 | Interaction and commands | [app.js](web/app.js) coordinates the session. [orbit-menu.js](web/orbit-menu.js) presents the choices. |
+| Instrument bindings | [instrument.ts](language/instrument.ts) resolves the signal expressions. [sound.ts](language/sound.ts) supplies the shared oscillator and envelope math. [signals.ts](language/signals.ts) draws the controls and maps gestures to source tokens. |
 | Sound | [audio.js](web/audio.js) connects the browser to the worklet. [engine.js](web/engine.js) renders both live playback and [WAV export](web/render.js). |
 | Example music | [Crossings.json](web/Crossings.json) seeds [Confluence](web/confluence.js). [score.js](web/score.js) holds the instrument definitions and Tidelines. |
 

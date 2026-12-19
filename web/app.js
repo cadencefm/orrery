@@ -25,6 +25,7 @@ import { clamp, dist, mix } from "./bend.js";
 import { descend, neighborhood, pathTo } from "./branches.js";
 import { bindDerived, definition, editBinding, projectFile, readProject } from "./compiled/document.js";
 import { sourceLens } from "./compiled/lens.js";
+import { changeControl, controlTip, paintSignals, satellites } from "./compiled/signals.js";
 import { confluence } from "./confluence.js";
 import {
   blank,
@@ -45,6 +46,8 @@ import {
   reprise,
   resolve,
   section,
+  stepAt,
+  strikeAt,
   tidelines,
   traceStep,
 } from "./garden.js";
@@ -53,6 +56,8 @@ import { action, radialMenu } from "./orbit-menu.js";
 import { instruments, mod } from "./score.js";
 import { forget, interval, moveSpan, ungroup, wrap } from "./sequences.js";
 
+let controls = [],
+  instrumentMode = false;
 let moons = [],
   previousPart = null;
 
@@ -60,15 +65,19 @@ const $ = (id) => document.getElementById(id),
   sky = $("sky"),
   ctx = sky.getContext("2d");
 const args = new URLSearchParams(location.search);
-const seed = readProject(await fetch("./Crossings.json").then((r) => r.json()));
+const [seed, lumen] = await Promise.all(
+  ["Crossings", "Lumen"].map(async (name) => readProject(await (await fetch("./" + name + ".json")).json())),
+);
 const study = args.has("trace") || args.has("deep");
-const example = args.has("crossings")
-  ? structuredClone(seed)
-  : args.has("tidelines")
-    ? tidelines()
-    : args.has("blank")
-      ? null
-      : confluence(seed);
+const example = args.has("lumen")
+  ? structuredClone(lumen)
+  : args.has("crossings")
+    ? structuredClone(seed)
+    : args.has("tidelines")
+      ? tidelines()
+      : args.has("blank")
+        ? null
+        : confluence(seed);
 let arranged = args.has("all"),
   cells = [];
 const store = "open-score.orrery.sketch";
@@ -90,7 +99,7 @@ let paths = emptyPath(),
   locked = false;
 let data = open(),
   model = compile(data),
-  view = args.has("deep") ? "p50" : study ? "p8" : args.has("crossings") ? "p2" : "root",
+  view = args.has("deep") ? "p50" : study ? "p8" : args.has("crossings") || args.has("lumen") ? "p2" : "root",
   pos = model.table.get(view)?.start ?? 0,
   loop = false,
   solo = null;
@@ -225,10 +234,14 @@ function cue(id = view) {
   wake();
 }
 function listen(hit, id = view) {
-  if (hit) audio.single({ ...hit, i: id, len: hit.len / 16 });
+  if (hit) audio.single({ ...hit, i: id, step: cursor, len: hit.len / 16 });
 }
 function audition(a = item()) {
-  const events = a.slots.flatMap((h, k) => (h ? [{ ...h, i: a.n.id, t: k / 16, len: h.len / 16 }] : []));
+  const events = [];
+  for (let k = 0; k < a.length * (a.patch?.stretch ?? 1); k++) {
+    const hit = strikeAt(a, k);
+    if (hit) events.push({ ...hit, i: a.n.id, step: Math.floor(stepAt(a, k)), t: k / 16, len: hit.len / 16 });
+  }
   audio.preview(events);
 }
 function say(s) {
@@ -415,6 +428,16 @@ function layout() {
   const y = H * 0.512,
     r = Math.min((H - 194) * 0.411, W * 0.193, 335);
   const a = [{ id: view, x: W * 0.5, y, r, bend: bends[view] ?? 0, main: true }];
+  if (
+    item()?.patch &&
+    source.active() &&
+    instrumentMode &&
+    !tracing &&
+    !slicing &&
+    !selection &&
+    drag?.type !== "pull"
+  )
+    return [{ ...a[0], color: tint(item().n.voice) }];
   const { left, right } = scene();
   for (const [j, group] of [left, right].entries()) {
     const occupied = moons.filter((o) => o.x > W / 2 === !!j);
@@ -486,6 +509,7 @@ function paint(t) {
   $("pos").textContent = String(1 + Math.floor(pos)).padStart(2, "0") + "." + (1 + (Math.floor(pos * 4) % 4));
   $("symbol").setAttribute("d", audio.playing ? "M4 2H7V16H4ZM11 2H14V16H11Z" : "M4 2 L16 9 L4 16Z");
   if (!data.sections.length) {
+    controls = [];
     document.body.classList.remove("pulling");
     moons = [];
     nodes = welcome(W, H);
@@ -554,6 +578,7 @@ function paint(t) {
     selection,
     axis: axis(),
     playing: audio.playing,
+    rate: audio.rate,
     pos,
     cursor,
     base,
@@ -586,6 +611,43 @@ function paint(t) {
   for (const o of nodes.slice(1)) {
     if (o.folder) drawBranch(o, state);
     else draw(o, dial(o), state);
+  }
+  const focused = item();
+  controls =
+    focused?.patch &&
+    nodes.length === 1 &&
+    !selection &&
+    !slicing &&
+    !tracing &&
+    !travel &&
+    !transition &&
+    drag?.type !== "pull"
+      ? satellites(W, H, focused.knobs)
+      : [];
+  if (controls.length) {
+    const tick = (pos - focused.start) * 16;
+    const live = audio.playing && tick >= 0 && pos < focused.end;
+    const k =
+      drag?.type === "note" ? drag.step : live ? Math.floor(stepAt(focused, tick)) : (hover?.step ?? cursor);
+    const pitch = focused.slots[k]?.notes[0] ?? 60;
+    const ages = [];
+    if (live && !focused.n.mute) {
+      for (let i = Math.floor(tick); i >= 0 && i >= tick - 64; i--) {
+        if (strikeAt(focused, i) && focused.n.accents?.[i] !== 0) ages.push(((tick - i) * 15) / data.bpm);
+      }
+    }
+    paintSignals(
+      ctx,
+      controls,
+      main,
+      focused.patch,
+      k,
+      pitch,
+      audio.rate,
+      data.bpm,
+      ages,
+      drag?.control?.kind ?? hover?.control?.kind,
+    );
   }
   draw(main, geo, state, true);
   for (const o of moons) drawMoon(o, state);
@@ -629,10 +691,14 @@ const source = sourceLens({
     hover = null;
     wake();
   },
+  switchMode(instrument) {
+    showDefinition(instrument);
+  },
   change(text, continuing) {
     const previous = data;
     const candidate = structuredClone(data);
-    editBinding(candidate, view, text);
+    if (instrumentMode) candidate.nodes.find((n) => n.id === view).instrument = text;
+    else editBinding(candidate, view, text);
     const next = compile(candidate);
     data = candidate;
     model = next;
@@ -648,10 +714,26 @@ const source = sourceLens({
     } else record(previous);
   },
 });
+function showDefinition(instrument, range) {
+  if (!item() || source.unfinished()) return;
+  instrumentMode = instrument;
+  if (!source.active()) source.toggle();
+  showSource();
+  $("phrase").focus({ preventScroll: true });
+  if (range) source.locate(range);
+  else source.reveal();
+}
 function showSource() {
   $("source-button").hidden = !data.nodes.length;
-  if (!source.active()) return;
   const a = item();
+  if (!a?.patch) instrumentMode = false;
+  const expanded = source.active() && instrumentMode;
+  if (document.body.classList.contains("instrument-source") !== expanded) {
+    document.body.classList.toggle("instrument-source", expanded);
+    resize();
+  }
+  wake();
+  if (!source.active()) return;
   const neighbor = (id) => ({ id, label: title(id) });
   const span = scope();
   const links = a
@@ -662,7 +744,10 @@ function showSource() {
   source.show({
     id: view,
     title: title(view),
-    text: a ? definition(data, a.n) : "",
+    text: instrumentMode ? a.n.instrument : a ? definition(data, a.n) : "",
+    instrument: instrumentMode,
+    canPatch: !!a?.patch,
+    signal: a?.patch?.name ?? "",
     length: a?.length ?? 0,
     phase: a?.n.phase ?? 0,
     step: held ?? cursor,
@@ -727,7 +812,12 @@ function voices(target = null) {
         v.name,
         null,
         () => {
-          if (target) edit(() => (model.table.get(target).n.voice = i));
+          if (target)
+            edit(() => {
+              const part = model.table.get(target).n;
+              part.voice = i;
+              delete part.instrument;
+            });
           else newPart(i);
         },
         tint(i),
@@ -736,15 +826,37 @@ function voices(target = null) {
     ),
   }));
 }
+const defaultInstrument = `pluck(pitch, strike) = {
+  tone = pitch | sine
+  tone | gain (strike | envelope 4ms 650ms)
+}
+phrase | pluck [x] | delay 0.15 | reverb 0.12`;
 function soundMenu(id, at) {
   wheel.push(() => {
     const a = model.table.get(id),
       n = a.n;
     return {
-      caption: instruments[n.voice].name,
+      caption: model.mix[n.id].name,
       title: n.name,
       items: [
         action("Change sound", "v", () => voices(id), tint(n.voice)),
+        !drums(n.voice) &&
+          doOnce(
+            n.instrument ? "Instrument" : "Define sound",
+            "i",
+            () => {
+              if (
+                !n.instrument &&
+                !edit(() => {
+                  n.instrument = defaultInstrument;
+                })
+              )
+                return;
+              if (id !== view) go(id);
+              showDefinition(true);
+            },
+            gold,
+          ),
         doOnce("Hear", "h", () => audition(a), mint),
         adjust("Volume +", "=", () => edit(() => (n.level = clamp(n.level + 0.1, 0, 1.5))), gold),
         adjust(
@@ -826,6 +938,15 @@ function files() {
       doOnce("Export WAV", "w", wav, mint),
       doOnce("Tidelines", "t", () => replace(tidelines())),
       doOnce("Confluence", "c", () => replace(confluence(seed))),
+      doOnce(
+        "Lumen",
+        "l",
+        () => {
+          replace(structuredClone(lumen));
+          go(lumen.nodes[0].id);
+        },
+        gold,
+      ),
       doOnce("Crossings", "x", () => replace(structuredClone(seed))),
     ],
   }));
@@ -855,7 +976,7 @@ function combine() {
             null,
             () => chooseTarget(n),
             tint(n.voice),
-            n.name + " · " + instruments[n.voice].name,
+            n.name + " · " + model.mix[n.id].name,
           );
         }),
     }));
@@ -935,7 +1056,7 @@ function actionPage() {
       caption: a.length + " steps",
       fixed: true,
       items: [
-        action(instruments[n.voice].name, "v", () => voices(view), tint(n.voice), "Change sound"),
+        action(model.mix[n.id].name, "v", () => voices(view), tint(n.voice), "Change sound"),
         addPart,
         resizable && adjust("Step +", "=", () => changeLength(1)),
         action("Combine…", "c", combine, mint),
@@ -1316,6 +1437,12 @@ function hints() {
   ) {
     t = "Center or Q for actions  ·  Shift-drag across " + axis().unit + "s  ·  Space plays";
   }
+  const control = drag?.control ?? hover?.control;
+  if (control && item()?.patch) t = controlTip(control.kind, item().knobs);
+  else if (controls.length && !hover && !drag)
+    t = item()?.knobs?.rotation
+      ? "Drag notes to tune · Turn the gold ring · Drag signals or click for source"
+      : "Drag notes to tune · Drag signals or click for source";
   $("hints").textContent = toast || t;
 }
 function hit(p) {
@@ -1325,6 +1452,7 @@ function hit(p) {
   }
   const moon = moonAt(moons, model, p);
   if (moon) return moon;
+  for (const control of controls) if (dist(control, p) < control.r + 5) return { id: view, control };
   for (const o of nodes.slice().reverse()) {
     if (o.main) continue;
     if (!data.sections.length) {
@@ -1482,6 +1610,19 @@ sky.onpointerdown = (e) => {
     else actions(p);
     return;
   }
+  if (h?.control && item()?.patch) {
+    const a = item();
+    begin(e, {
+      type: "signal",
+      control: h.control,
+      p,
+      prev: structuredClone(data),
+      text: a.n.instrument,
+      knobs: a.knobs,
+      patch: a.patch,
+    });
+    return;
+  }
   if (h?.cell) {
     if (e.shiftKey) return cue(h.id);
     arranged = false;
@@ -1614,7 +1755,25 @@ sky.onpointerdown = (e) => {
 };
 function move(p) {
   const d = drag;
-  if (d.type === "trim") {
+  if (d.type === "signal") {
+    if (d.changed || dist(p, d.p) > 3) {
+      const text = changeControl(d.control, d.knobs, d.patch, d.text, d.p, p);
+      if (item().n.instrument !== text) {
+        const part = item().n;
+        const previous = part.instrument;
+        part.instrument = text;
+        try {
+          update();
+          d.changed = true;
+          showSource();
+        } catch (err) {
+          part.instrument = previous;
+          update();
+          say(err.message);
+        }
+      }
+    }
+  } else if (d.type === "trim") {
     const t = geo.invert(p).t,
       n = item().length,
       a = d.original;
@@ -1695,7 +1854,7 @@ sky.onpointermove = (e) => {
     sky.style.cursor =
       !data.sections.length || hover?.corner || hover?.hub || hover?.folder
         ? "pointer"
-        : hover?.r
+        : hover?.control || hover?.r
           ? "grab"
           : hover?.step !== undefined
             ? "crosshair"
@@ -1714,6 +1873,15 @@ sky.onpointerup = (e) => {
   if (d.type === "node" && !d.moved) go(d.h.id);
   if (d.type === "select") slicing = false;
   if (d.type === "trim") record(d.prev);
+  if (d.type === "signal") {
+    if (d.changed) {
+      if (d.text !== item().n.instrument) record(d.prev);
+    } else {
+      const key = { wave: "rotation", envelope: "decay", delay: "delay", reverb: "reverb" }[d.control.kind];
+      showDefinition(true, d.knobs[key]);
+    }
+    return;
+  }
   if (d.type === "pull") {
     clearDwell();
     if (
@@ -1736,7 +1904,7 @@ sky.onpointerup = (e) => {
   sync();
 };
 sky.onwheel = (e) => {
-  if (source.unfinished()) return;
+  if (source.unfinished() || drag) return;
   const h = hit(point(e));
   if (!h) return;
   e.preventDefault();
@@ -1788,6 +1956,7 @@ globalThis.onkeydown = (e) => {
     }
     return;
   }
+  if (drag) return;
   if (e.key === "`" && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
     toggleSource();
@@ -1828,7 +1997,6 @@ globalThis.onkeydown = (e) => {
     up();
     return;
   }
-  if (drag) return;
   if (k === " ") {
     e.preventDefault();
     play();

@@ -19,7 +19,10 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run test:browser",
     "build": "tsc -p tsconfig.web.json",
     "predev": "npm run build",
-    "pretest:browser": "npm run build"
+    "pretest:browser": "npm run build",
+    "pretest": "npm run build",
+    "pretest:watch": "npm run build",
+    "pretranscribe": "npm run build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

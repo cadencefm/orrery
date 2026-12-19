@@ -5,6 +5,9 @@ type Focus = {
   id: string;
   title: string;
   text: string;
+  instrument: boolean;
+  canPatch: boolean;
+  signal: string;
   length: number;
   phase: number;
   step: number;
@@ -16,6 +19,7 @@ type Host = {
   go(id: string): void;
   change(text: string, continuing: boolean): void;
   select(step: number): void;
+  switchMode(instrument: boolean): void;
 };
 function element<T extends HTMLElement>(id: string) {
   const el = document.getElementById(id);
@@ -72,14 +76,15 @@ export function sourceLens(host: Host) {
   function display() {
     const here = focus;
     if (!here) return;
-    slots = ranges(parseBinding(here.text));
+    slots = here.instrument ? new Map() : ranges(parseBinding(here.text));
     const index = (((here.step - here.phase) % here.length) + here.length) % here.length;
     const selected = slots.get(index);
     paint(ink, here.text, selected);
     scroll();
     input.removeAttribute("aria-invalid");
-    status.textContent =
-      here.length + " steps" + (here.inputs.length ? " · " + (selected ? "Local edit" : "Linked") : "");
+    status.textContent = here.instrument
+      ? here.signal
+      : here.length + " steps" + (here.inputs.length ? " · " + (selected ? "Local edit" : "Linked") : "");
   }
   function select() {
     if (!focus || pending) return;
@@ -138,7 +143,19 @@ export function sourceLens(host: Host) {
     nearby.append(group);
   }
   function show(next: Focus) {
-    const moved = focus?.id !== next.id;
+    const moved = focus?.id !== next.id || focus?.instrument !== next.instrument;
+    for (const [id, active] of [
+      ["source-instrument", next.instrument],
+      ["source-phrase", !next.instrument],
+    ] as const) {
+      const b = element<HTMLButtonElement>(id);
+      b.hidden = !next.canPatch;
+      b.setAttribute("aria-pressed", String(active));
+      b.onclick = () => {
+        if (!pending) host.switchMode(id === "source-instrument");
+        else input.focus();
+      };
+    }
     focus = next;
     if (!active()) return;
     if (moved) {
@@ -146,6 +163,7 @@ export function sourceLens(host: Host) {
       pending = false;
     }
     element("source-name").textContent = next.title;
+    input.setAttribute("aria-label", next.instrument ? "Instrument definition" : "Phrase definition");
     input.hidden = ink.hidden = !next.text;
     nearby.replaceChildren();
     links("From", next.inputs);
@@ -171,6 +189,17 @@ export function sourceLens(host: Host) {
     document.body.classList.toggle("with-source", active());
     host.resize();
     if (!active()) element("sky").focus({ preventScroll: true });
+  }
+  function locate(range: Range) {
+    if (pending) return;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(range.start, range.end);
+    input.scrollTop = Math.max(
+      0,
+      (input.value.slice(0, range.start).split("\n").length - 3) *
+        parseFloat(getComputedStyle(input).lineHeight),
+    );
+    scroll();
   }
   input.oninput = () => {
     if (!focus) return;
@@ -200,6 +229,7 @@ export function sourceLens(host: Host) {
     reset,
     reveal,
     illuminate,
+    locate,
     unfinished: () => pending,
     offset: () => panel.offsetHeight,
   };

@@ -20,6 +20,10 @@ const test = base.extend({
   },
 });
 
+async function openCrossings(page) {
+  await page.goto("./?crossings");
+  await expect(page.locator("#crumb")).toContainText("Glass 1");
+}
 async function save(page, name) {
   await page.locator("#file").click();
   const result = page.waitForEvent("download");
@@ -66,7 +70,7 @@ test("start with an empty section, write two kicks, reload and exchange the sket
 });
 
 test("the export worker renders both stereo channels", async ({ page }) => {
-  await page.goto("./?crossings");
+  await openCrossings(page);
   await expect(page.locator("#crumb")).toContainText("Crossings");
   const wave = await save(page, "Export WAV");
   expect(wave.toString("ascii", 0, 4)).toBe("RIFF");
@@ -83,7 +87,7 @@ test("the export worker renders both stereo channels", async ({ page }) => {
 });
 
 test("source and orbit share playback, drafts, focused links and undo", async ({ page }) => {
-  await page.goto("./?crossings");
+  await openCrossings(page);
   const position = page.locator("#pos"),
     editor = page.getByRole("textbox", { name: "Phrase definition" });
   await page.keyboard.press("Space");
@@ -118,7 +122,7 @@ test("source and orbit share playback, drafts, focused links and undo", async ({
 });
 
 test("one pitch drag is one source edit in each projection", async ({ page }) => {
-  await page.goto("./?crossings");
+  await openCrossings(page);
   await page.keyboard.press("Space");
   await page.keyboard.press("Backquote");
   const editor = page.locator("#phrase");
@@ -149,7 +153,7 @@ test("one pitch drag is one source edit in each projection", async ({ page }) =>
 });
 
 test("pulling an arc names a child and undo removes the use", async ({ page }) => {
-  await page.goto("./?crossings");
+  await openCrossings(page);
   await page.keyboard.press("Space");
   await page.keyboard.press("Backquote");
   const { width, height } = await page.locator("#sky").boundingBox();
@@ -171,4 +175,93 @@ test("pulling an arc names a child and undo removes the use", async ({ page }) =
   await page.keyboard.press("Control+z");
   await expect(child).toHaveCount(0);
   await expect(page.locator("#source-name")).toHaveText("Glass 1");
+});
+
+test("Lumen changes the instrument while the worklet runs and restores the edited sound", async ({
+  page,
+}) => {
+  await page.goto("./?lumen");
+  await expect(page.locator("#crumb")).toContainText("Seed");
+  await page.locator("#play").click();
+  await expect(page.locator("#pos")).not.toHaveText("01.1");
+  const drag = async (x, y, dx, dy) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  const controls = async () => {
+    const { width: w, height: h } = await page.locator("#sky").boundingBox();
+    const r = Math.min(w * 0.07, h * 0.092, 85);
+    return { left: w * 0.169, right: w * 0.831, top: h * 0.49 - r - 32, bottom: h * 0.49 + r + 32, r };
+  };
+  const { left, top, r } = await controls();
+  await drag(left, top - r * 0.8, r * 0.8, r * 0.8);
+  await page.mouse.click(left, top);
+  const code = page.getByRole("textbox", { name: "Instrument definition" });
+  await expect(code).toHaveValue(/rotate 4/);
+  const turned = await code.inputValue();
+  await page.keyboard.press("Control+z");
+  await expect(code).toHaveValue(/rotate 0/);
+  await page.keyboard.press("Control+Shift+z");
+  await expect(code).toHaveValue(turned);
+  const nodes = await controls();
+  await page.mouse.move(nodes.right, nodes.top);
+  await page.mouse.down();
+  await page.mouse.move(nodes.right + 24, nodes.top - 15);
+  await expect(code).not.toHaveValue(turned);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(code).toHaveValue(turned);
+  await drag(nodes.right, nodes.top, 30, -22);
+  await expect(code).toHaveValue(/envelope 14ms 1343ms/);
+  await drag(nodes.left, nodes.bottom, 0, -24);
+  await drag(nodes.right, nodes.bottom, 0, 12);
+  const edit = await code.inputValue();
+  expect(edit).toContain("delay 0.52 | reverb 0.08");
+  const before = await page.locator("#pos").innerText();
+  await code.fill(edit.replace("wave shape", "wave beat"));
+  await expect(code).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#pos")).not.toHaveText(before);
+  await page.keyboard.press("Escape");
+  await expect(code).toHaveValue(edit);
+  await code.fill(edit.replace("[x .]", "[. x]"));
+  await expect(code).not.toHaveAttribute("aria-invalid", "true");
+  await page.locator("#source-phrase").click();
+  await expect(page.locator("#phrase")).toHaveValue(/^seed = \[D4 A4/);
+  const json = await save(page, "Save JSON");
+  expect(JSON.parse(json).nodes[0].instrument).toContain("beat = [. x]");
+  const rendered = await save(page, "Export WAV");
+  await page.locator("#file").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open JSON", exact: true }).click();
+  await (await chooser).setFiles({ name: "Lumen.json", mimeType: "application/json", buffer: json });
+  await expect(page.locator("#crumb")).not.toContainText("Seed");
+  const reopened = await save(page, "Export WAV");
+  expect(rendered.equals(reopened)).toBeTruthy();
+});
+
+test("a blank sketch can author an instrument and keep it through reload", async ({ page }) => {
+  await page.goto("./?blank");
+  await expect(page.locator("#hints")).toContainText("Start with a section");
+  await page.keyboard.press("q");
+  await page.getByRole("button", { name: "Section", exact: true }).click();
+  await page.keyboard.press("q");
+  await page.getByRole("button", { name: "＋ Part", exact: true }).click();
+  await page.getByRole("button", { name: "Glass", exact: true }).click();
+  await page.keyboard.press("a");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("q");
+  await page.getByRole("button", { name: "Listen…", exact: true }).click();
+  await page.getByRole("button", { name: "Define sound", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Instrument definition" });
+  const text = (await editor.inputValue()).replace("sine", "triangle");
+  await editor.fill(text);
+  await expect(editor).toHaveValue(text);
+  await page.reload();
+  await expect(page.locator("#crumb")).toContainText("Untitled");
+  await page.keyboard.press("Backquote");
+  await page.locator("#source-links").getByText("Glass 1").click();
+  await page.locator("#source-instrument").click();
+  await expect(editor).toHaveValue(text);
 });

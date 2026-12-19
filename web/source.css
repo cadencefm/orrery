@@ -168,3 +168,30 @@ body.with-source #hints {
     display: none;
   }
 }
+#source-title button[aria-pressed="true"] {
+  color: var(--gold);
+  box-shadow: 0 0 0 1px #f0ce9650 inset;
+}
+#source-title button[hidden] {
+  display: none;
+}
+#source-title button {
+  font-size: 13px;
+  padding: 4px 10px;
+}
+body.instrument-source #source-panel {
+  height: clamp(200px, 35vh, 342px);
+}
+body.instrument-source #hints {
+  bottom: calc(clamp(200px, 35vh, 342px) + 16px);
+}
+body.instrument-source #source-ink,
+body.instrument-source #phrase {
+  font-size: 13px;
+  line-height: 1.4;
+}
+@media (max-width: 600px) {
+  body.instrument-source #source-status {
+    display: none;
+  }
+}
