@@ -113,6 +113,7 @@ DNS belongs to the domain owner. The workflow needs no cloud credentials.
 | What stays visible as you travel | [branches.js](web/branches.js) groups related parts. [moons.js](web/moons.js) places the corners and maps a click back to song time. |
 | Finger gestures | [touch.ts](language/touch.ts) distinguishes taps, holds, drags and pairs of contacts before the canvas commits an edit. [navigation.ts](language/navigation.ts) interprets scale and rotation from contacts and trackpads. [Touch tests](e2e/touch.spec.mjs) send simultaneous contacts through Chromium. |
 | How a gesture maps to music | [bend.js](web/bend.js) projects time and pitch into screen coordinates and back. [art.js](web/art.js) draws the score. |
+| Rhythm parts | [rhythm.ts](language/rhythm.ts) maps drum velocities to the ring and dial. Try [Pocket](web/Pocket.json) at `/?rhythm`. |
 | Editing a voice | [voicing.ts](language/voicing.ts) relates written pitches to degrees, register and dynamics. [closeup.ts](language/closeup.ts) handles magnified edits. Try [Afterglow](web/Voicings.json) at `/?voicing`. |
 | Undo and save points | [session.ts](language/session.ts) tracks revisions for the active document. |
 | Interaction and commands | [app.js](web/app.js) coordinates the session. [orbit-menu.js](web/orbit-menu.js) presents the choices. |

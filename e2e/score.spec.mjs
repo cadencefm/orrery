@@ -721,3 +721,71 @@ test("one trackpad pinch spans several boundaries without waiting for an idle ti
   expect(route).toEqual(["Voicings", "Turning", "Afterglow", "F4"]);
   await expect(page.locator("#undo")).toBeDisabled();
 });
+
+test("hold, soften and restore the hi-hat, then turn a rest into a hit on the grid", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?rhythm");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup"),
+    v = detail.locator("[data-velocity]");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("Space");
+  await page.mouse.move(720, 229);
+  await page.mouse.down();
+  await expect(detail.locator("[data-pitch]")).toHaveText("Hi-hat");
+  await expect(v).toHaveText("vel 99");
+  await page.mouse.move(720, 279, { steps: 8 });
+  await page.mouse.up();
+  await expect(v).not.toHaveText("vel 99");
+  await page.keyboard.press("Control+z");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.keyboard.press("u");
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  await page.mouse.move(367, 365);
+  await page.mouse.down();
+  await expect(detail).toBeVisible();
+  await page.mouse.up();
+  await expect(v).toHaveText("vel 99");
+  await page.mouse.move(300, 220);
+  await page.mouse.wheel(0, 54);
+  await expect(detail).toHaveClass(/rest/);
+  await expect(page.locator("#undo")).toBeDisabled();
+  await expect(detail.locator("[data-step]")).toHaveText("Step 02");
+  const box = await detail.locator("[data-chart]").boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.15);
+  await expect(v).toHaveText("vel 64");
+  await page.keyboard.press("ArrowUp");
+  await expect(v).toHaveText("vel 65");
+  await page.keyboard.press("Escape");
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  const file = JSON.parse(await save(page, "Save JSON"));
+  expect(file.nodes[0].source).toContain("[F#2@0.78 F#2@0.5118:1 F#2@0.92");
+  await expect(page.locator("#pos")).not.toHaveText("01.1");
+});
+test("Pocket's layers open the velocity dial on kick, clap, hi-hat and tuned woodblock", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?rhythm");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("Space");
+  for (const [i, name] of ["Kick", "Clap", "Hi-hat", "Woodblock"].entries()) {
+    await page.keyboard.press("-");
+    await expect(page.locator("#crumb button").last()).toHaveText("Skip");
+    await page.mouse.move(720 + (0.671 + 0.329 * (1 - (i + 0.5) / 2)) * 277.92, 461);
+    await page.keyboard.press("=");
+    await page.keyboard.press("v");
+    await expect(detail.locator("[data-pitch]")).toHaveText(name);
+    await expect(detail.locator("[data-reading]")).toHaveText("Velocity");
+    await expect(detail.locator("[data-tones] button")).toHaveCount(0);
+    if (i === 1 || i === 3) {
+      await expect(detail).toHaveClass(/rest/);
+      await page.keyboard.press("k");
+    }
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+  }
+  const file = JSON.parse(await save(page, "Save JSON"));
+  for (const [index, pitch] of ["F#2", "C2", "D3", "F3"].entries())
+    expect(file.nodes[index].source).toContain("[" + pitch + "@");
+});

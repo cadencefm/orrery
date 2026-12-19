@@ -1,4 +1,5 @@
 import { clamp, dist, mix, noteProjection, projection, TAU } from "./bend.js";
+import { strength as hitStrength, velocityRadius, velocityUnits } from "./compiled/rhythm.js";
 import { cycleFor, oscillator } from "./compiled/sound.js";
 import { drums, inputs, stepAt, strikeAt } from "./garden.js";
 import { instruments, mod, pitchName } from "./score.js";
@@ -137,7 +138,9 @@ export const tint = (i) => hues[[0, 0, 0, 3, 3, 3, 1, 1, 1, 2, 2, 2][i]];
 export const label = (x) => (x.length > 19 ? x.slice(0, 18) + "…" : x);
 export const mid = (v) => ([9, 0, 1, 2, 6, 7, 8, 10, 11].includes(v) ? 60 : 36);
 export const noteZ = (h, i, base, member = 0) =>
-  drums(i) ? h.velocity * 1.65 - 0.79 : clamp(((h.notes[member] - base) * 1.72) / 24 - 0.86, -0.87, 0.87);
+  drums(i)
+    ? velocityRadius(hitStrength(h))
+    : clamp(((h.notes[member] - base) * 1.72) / 24 - 0.86, -0.87, 0.87);
 export const radial = (o, t, r) => ({ x: o.x + Math.sin(t * TAU) * r, y: o.y - Math.cos(t * TAU) * r });
 export const direction = (o, p) => Math.atan2(p.x - o.x, o.y - p.y) / TAU;
 export function dial(o) {
@@ -210,10 +213,10 @@ function trace(g, slots, i, base, big, play, edits = {}, phase = 0, shadow = [])
     }
     if (!h) continue;
     const y = z(h),
-      v = h.velocities?.[0] ?? h.velocity,
+      v = drums(i) ? hitStrength(h) : (h.velocities?.[0] ?? h.velocity),
       d = big ? 3 + v * 5 : clamp(r * 0.05, 1.8, 4) * (0.5 + v * 0.7);
     if (drums(i)) spoke(g, t, col(h) + "b0", -0.86, y, 2);
-    if (b > 0.2) band(g, t, Math.min(1, t + h.len / n), y, 0.055, col(h) + "af");
+    if (b > 0.2 && !drums(i)) band(g, t, Math.min(1, t + h.len / n), y, 0.055, col(h) + "af");
     if (big && !drums(i) && h.notes.length > 1) {
       const tones = h.notes.map((_, m) => noteZ(h, i, base, m));
       line(g.point(t, Math.min(...tones)), g.point(t, Math.max(...tones)), "#c9ceef99", 1.4);
@@ -291,7 +294,12 @@ export function draw(o, g, state, big = false) {
           dot(...xy(g.point(k / length, z)), 8.5, gold, 1.2);
         }
         top = "Step " + (k + 1);
-        sub = h ? "vel " + Math.round((h.velocities?.[hover.member] ?? h.velocity) * 127) : "Click to add";
+        sub = h
+          ? "vel " +
+            (drums(n.voice)
+              ? velocityUnits(h)
+              : Math.round((h.velocities?.[hover.member] ?? h.velocity) * 127))
+          : "Click to add";
       }
     }
     if (big && state.tracing && !selection) {
@@ -493,13 +501,17 @@ export function focusPhrase(g, state, width, height, motion) {
   const x = width / 2,
     y = (top + bottom) * 0.5;
   const reach = Math.max(68, (bottom - top) / 2 - 32);
-  const pitch = hit.notes[member] ?? hit.notes[0];
+  const rhythm = drums(a.n.voice);
+  const axisValue = (h, i) => (rhythm ? velocityUnits(h) : h.notes[i]);
+  const selected = axisValue(hit, member);
   const widthSpan = width * (compact ? 0.47 : 0.269);
   const unit = clamp(widthSpan / 4.4, small ? 70 : 86, 107);
   const field = noteProjection(x, y, widthSpan, reach, unit, center, motion.curve);
   const extent = Math.ceil(field.edge(y + reach, widthSpan, Infinity));
   const displacement = (delta) => reach * Math.tanh((delta * Math.min(27, reach / 5)) / reach);
-  const railY = (p) => y - displacement(p - motion.pitch);
+  // A fixed scale keeps neighboring accents still as the held hit moves.
+  const velocityScale = Math.max(30, reach * 0.7) / 64;
+  const railY = rhythm ? (v) => y - (v - 64) * velocityScale : (p) => y - displacement(p - motion.value);
   const phase = partPhase(a, pos);
   function path(from, to, project) {
     const count = Math.max(1, Math.ceil(Math.abs(to - from) * 6));
@@ -515,7 +527,9 @@ export function focusPhrase(g, state, width, height, motion) {
   const points = [];
   const lanes = [];
   // Keep neighboring voices separated even at a unison or an extreme register.
-  const order = hit.notes.map((p, m) => ({ p, m })).sort((l, r) => l.p - r.p);
+  const order = rhythm
+    ? [{ p: selected, m: 0 }]
+    : hit.notes.map((p, m) => ({ p, m })).sort((l, r) => l.p - r.p);
   const held = order.findIndex((v) => v.m === member);
   lanes[member] = y;
   for (const dir of [-1, 1]) {
@@ -526,7 +540,7 @@ export function focusPhrase(g, state, width, height, motion) {
       const spacing = Math.min(46, (reach - 22) / count);
       const level = Math.min(
         reach - (count - i) * spacing,
-        Math.max(Math.abs(displacement(p - pitch)), last + spacing + (i === 1 ? 22 : 0)),
+        Math.max(Math.abs(displacement(p - selected)), last + spacing + (i === 1 ? 22 : 0)),
       );
       lanes[m] = y - dir * level;
       last = level;
@@ -540,7 +554,7 @@ export function focusPhrase(g, state, width, height, motion) {
     to: mix(railY(p), lanes[m], motion.settled),
   }));
   function heightOf(p) {
-    if (p === pitch) return railY(p);
+    if (rhythm || p === selected) return railY(p);
     const j = shifts.findIndex((v) => v.p >= p);
     const left = shifts[j < 0 ? shifts.length - 1 : j - 1] ?? { from: y + reach, to: y + reach };
     const right = shifts[j] ?? { from: y - reach, to: y - reach };
@@ -573,25 +587,41 @@ export function focusPhrase(g, state, width, height, motion) {
     ])
       feather.addColorStop(k, color);
     let lastLabel = Infinity;
-    const labelAt = (yy) => field.point(center - field.edge(yy, widthSpan - 14, Infinity), yy);
-    const selectedLabel = labelAt(railY(pitch));
-    for (let p = Math.max(0, pitch - 18); p <= Math.min(127, pitch + 18); p++) {
+    const labelAt = (yy) =>
+      field.point(center - field.edge(yy, widthSpan - 14, rhythm ? bottom - 46 : Infinity), yy);
+    const selectedLabel = labelAt(railY(selected));
+    const ticks = rhythm
+      ? [...new Set([1, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 127, selected])].sort(
+          (a, b) => a - b,
+        )
+      : Array.from({ length: 37 }, (_, i) => selected + i - 18).filter((p) => p >= 0 && p <= 127);
+    for (const p of ticks) {
       const yy = heightOf(p);
-      const strength = 1 - ((yy - y) / reach) ** 2;
+      const strength = rhythm ? 1 : 1 - ((yy - y) / reach) ** 2;
       alpha(strength, () => {
         const ends = field.edge(yy);
-        const z = noteZ({ notes: [p] }, a.n.voice, low);
+        const z = noteZ(rhythm ? { velocity: p / 127 } : { notes: [p] }, a.n.voice, low);
         path(center - ends, center + ends, (j) => position(j, z, yy));
-        stroke(feather, p === pitch ? 1.8 : 0.8);
+        stroke(feather, p === selected ? 1.8 : 0.8);
         const label = labelAt(yy);
         if (
-          Math.abs(p - pitch) <= 7 &&
-          (p === pitch ||
+          (rhythm ? p === selected || p === 1 || p === 127 || p % 16 === 0 : Math.abs(p - selected) <= 7) &&
+          (p === selected ||
             (lastLabel - label.y > 15 && Math.abs(label.y - selectedLabel.y) > 15 && label.y < bottom - 40))
         ) {
           lastLabel = label.y;
           alpha(reveal, () =>
-            type(pitchName(p), label.x, label.y, p === pitch ? gold : soft, 11, mono, 500, 0, true),
+            type(
+              rhythm ? String(p) : pitchName(p),
+              label.x,
+              label.y,
+              p === selected ? gold : soft,
+              11,
+              mono,
+              500,
+              0,
+              true,
+            ),
           );
         }
       });
@@ -620,9 +650,14 @@ export function focusPhrase(g, state, width, height, motion) {
   });
   const project = (step, m) => {
     const h = a.slots[mod(step, n)],
-      p = h.notes[m];
+      p = axisValue(h, m);
     const startZ = noteZ(h, a.n.voice, low, m);
-    const yy = step === cursor ? mix(heightOf(p), lanes[m], motion.settled) : heightOf(p);
+    const yy =
+      step === cursor
+        ? rhythm
+          ? railY(motion.value)
+          : mix(heightOf(p), lanes[m], motion.settled)
+        : heightOf(p);
     const rank = order.findIndex((v) => v.m === m) - held;
     const tight =
       step === cursor && m !== member && (reach - 22) / (rank > 0 ? order.length - held - 1 : held) < 42;
@@ -639,9 +674,13 @@ export function focusPhrase(g, state, width, height, motion) {
     const step = mod(j, n);
     if (a.slots[step]) continue;
     const here = j === cursor;
-    const p = position(j, noteZ(hit, a.n.voice, low, member), heightOf(pitch));
-    if (here || opacity(j) > 0.3) points.push({ ...p, step, member: 0, here });
-    if (!here) alpha(opacity(j) * reveal, () => dot(p.x, p.y, 5, "#bfcee280", 1.3));
+    const p = position(
+      j,
+      noteZ(hit, a.n.voice, low, member),
+      heightOf(here && rhythm ? motion.value : selected),
+    );
+    if (here || opacity(j, heightOf(selected)) > 0.3) points.push({ ...p, step, member: 0, here });
+    if (!here) alpha(opacity(j, heightOf(selected)) * reveal, () => dot(p.x, p.y, 5, "#bfcee280", 1.3));
   }
   const events = [];
   const start = Math.floor(center) - extent,
@@ -666,8 +705,8 @@ export function focusPhrase(g, state, width, height, motion) {
   }
   const edges = c.createLinearGradient(x - widthSpan, 0, x + widthSpan, 0);
   edges.addColorStop(0, "#00000000");
-  edges.addColorStop(0.22, "#b7ace8a6");
-  edges.addColorStop(0.78, "#d6b6e2a6");
+  edges.addColorStop(0.22, rhythm ? "#ebb59d79" : "#b7ace8a6");
+  edges.addColorStop(0.78, rhythm ? "#ebb59d79" : "#d6b6e2a6");
   edges.addColorStop(1, "#00000000");
   for (let k = 1; k < events.length; k++) {
     const prev = events[k - 1],
@@ -690,14 +729,14 @@ export function focusPhrase(g, state, width, height, motion) {
     if (strength <= 0) continue;
     const here = s === cursor;
     alpha(strength, () => {
-      const pts = h.notes.map((_, m) => project(s, m));
-      if (h.notes.length > 1) {
+      const pts = rhythm ? [project(s, 0)] : h.notes.map((_, m) => project(s, m));
+      if (pts.length > 1) {
         const sorted = pts.slice().sort((a, b) => a.yy - b.yy);
         alpha(opacity(s), () => line(sorted[0], sorted.at(-1), here ? "#b3b5e282" : "#b3b5e247", 1.4));
       }
       pts.forEach((pt, m) => {
-        const col = here && m === member ? gold : heat(h.notes[m]);
-        const v = h.velocities?.[m] ?? h.velocity;
+        const col = here && m === member ? gold : rhythm ? tint(a.n.voice) : heat(h.notes[m]);
+        const v = rhythm ? hitStrength(h) : (h.velocities?.[m] ?? h.velocity);
         const live = playing && heard >= 0 && mod(heard - s, n) < 0.85;
         const limit = center + field.edge(pt.yy);
         const fade = here ? 1 : opacity(s, pt.yy);
@@ -705,7 +744,14 @@ export function focusPhrase(g, state, width, height, motion) {
         c.save();
         c.globalAlpha *= fade;
         const end = Math.min(s + h.len, limit);
-        if (end > s && s >= center - field.edge(pt.yy)) {
+        if (rhythm) {
+          const foot = position(s, -0.86, heightOf(0));
+          const stem = c.createLinearGradient(foot.x, foot.y, pt.x, pt.y);
+          stem.addColorStop(0, col + "16");
+          stem.addColorStop(1, col + "b8");
+          line(foot, pt, stem, here ? 4 : 2.5);
+          dot(foot.x, foot.y, 2, col + "88");
+        } else if (end > s && s >= center - field.edge(pt.yy)) {
           const last = position(end, pt.startZ, pt.yy, pt.stagger);
           const grad = c.createLinearGradient(pt.x, pt.y, last.x, last.y);
           grad.addColorStop(0, col + (here ? "96" : "5d"));
@@ -731,7 +777,7 @@ export function focusPhrase(g, state, width, height, motion) {
     dot(p.x, p.y, 5.8, gold, 1.5);
   });
   c.restore();
-  return { width, height, ...hero, radius, left, right, top, bottom, reveal, points };
+  return { width, height, ...hero, radius, left, right, top, bottom, reveal, points, velocityScale };
 }
 
 export function connection(main, node, g, state) {

@@ -211,6 +211,25 @@ body:has(#closeup:not([hidden])) .branch {
   font-family: system-ui, sans-serif;
 }
 
+#closeup.rhythm [data-pad] {
+  cursor: ns-resize;
+}
+#closeup.rhythm [data-pitch] {
+  font-size: clamp(11px, 1.55vw, 15px);
+  letter-spacing: -0.02em;
+}
+#closeup.rhythm [data-chart] {
+  touch-action: none;
+  cursor: grab;
+}
+#closeup.rhythm [data-chart]:active {
+  cursor: grabbing;
+}
+#closeup.rhythm [data-chart] svg {
+  pointer-events: none;
+  font-size: 14px;
+}
+
 #closeup.rest [data-pad] {
   background: #0d1829bf;
   border: 1.5px dashed #f5cf98c9;
@@ -225,4 +244,12 @@ body:has(#closeup:not([hidden])) .branch {
 #closeup.rest [data-pad]:hover {
   background: #332d2a;
   box-shadow: 0 0 26px #efbb6744;
+}
+
+#closeup.long-name [data-pitch] {
+  font-size: 11px;
+}
+#closeup.rhythm [data-chart]:focus-visible {
+  outline: 1px solid var(--mint);
+  border-radius: 50%;
 }

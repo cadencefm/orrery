@@ -1,7 +1,15 @@
 import { compileInstrument } from "./compiled/instrument.js";
 import { activeParts, clamp, dynamics, form, instruments, key, local, mod, piece } from "./score.js";
 import { sequences } from "./sequences.js";
-export const drums = (i) => i < 3 || i === 5;
+
+const hits = new Map([
+  [0, 36],
+  [1, 50],
+  [2, 42],
+  [5, 53],
+]);
+export const drums = (i) => hits.has(i);
+export const drumHit = (i, velocity = 0.76) => note(hits.get(i), velocity, 1);
 export const note = (p, v = 0.76, len = 1.4) => ({ notes: [p], velocity: v, len });
 export const modes = ["slice", "reverse", "weave", "stack", "chain", "meet", "link"];
 export function blank() {

@@ -20,21 +20,20 @@ above the notes and the two sends below. On a wide screen they sit to the sides.
   to raise pitch, or toward the center to lower it. On the grid, drag vertically.
 - **Hold a pitched dot** to magnify that voice. Slide up or down to tune it
   and left or right to play it softer or louder. Lift to keep the change.
-  Holding a drum hit or the space beside a pitch still opens the step wheel.
+  Hold a drum hit to focus its velocity. Holding the space beside a pitch
+  opens the step wheel.
 - **Hold a silent step** to focus it without adding a note. A quick tap
   still writes immediately. Use **Actions → Slice** to start a selection
   on a silent step. On sections and the score, hold and sweep across bars
   or visits. Lift and use **Actions → Pull out**, or keep dragging into open sky.
-- **Spread two fingers around a pitched note** to bring it to the center.
+- **Spread two fingers around a note or drum hit** to bring it into focus.
   The dot nearest the midpoint gets focus. Pinch together to return to the phrase.
   Try it around the third of a chord.
-- **Twist counterclockwise** to unroll a pitched phrase and clockwise to curl it.
-  This works in note detail too. The view follows your fingers and settles
+- **Twist counterclockwise** to unroll any phrase and clockwise to curl it.
+  This works in step focus too. The view follows your fingers and settles
   when you lift. To shift the music in time, use **More → Shift +1** or **Shift −1**.
 - **On sections and the score**, twist to curl or unroll. Spread over a
   section or part to enter it. Pinch to move up a level.
-- **On drums**, spread to unroll and pinch to curl. Turning a drum orbit
-  shifts its pattern. **Undo** reverses the whole shift.
 
 ## Travel through a score
 
@@ -73,6 +72,27 @@ Hold the center of a ring, right-click open sky or press **Q** to see what you c
 do here. Use a moon’s key or the arrows and Enter. **Esc** goes up one level.
 You can still grab a note or use the transport while the moons are visible.
 **Q** closes the wheel. Use **[** and **]** to page through long lists.
+
+## Shape a groove
+
+Choose **File → Pocket** and press **Space**. The hi-hat plays a 16-step
+pattern over a kick, clap and a 12-step woodblock phrase. Hold the first
+hi-hat dot or point to it and press **V**.
+
+- Drag the hit up for a stronger attack or down for a softer one. The height
+  of each stem shows velocity. The other hits stay put as you edit.
+- Tap or drag the right moon from *pp* to *ff*. The dial and the gold rim
+  show the same velocity, from 1 to 127. **↑** and **↓** adjust by one,
+  or by eight with **Shift**. A sweep is one undo.
+- Scroll in open sky or use **[** and **]** to visit each step. On a rest,
+  tap the hollow hit or turn the dial to place one. **Enter** or a key from
+  **A–K** plays the current hit or fills a rest. **Erase** leaves a rest.
+- Try **U** to straighten the phrase, then pinch out to the section and
+  spread over the clap. The same controls work on all four rhythm parts.
+
+Velocity edits keep a hit's tuning and duration. If a step contains several
+simultaneous hits, its stem shows the strongest attack and the others change
+in proportion. An edit to a borrowed step stays local to its part.
 
 ## Play an instrument you can edit
 

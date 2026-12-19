@@ -300,7 +300,9 @@ test("a partial twist can reverse or cancel, and a spread on the grid keeps the 
   await expect(page.locator("#undo")).toBeDisabled();
 });
 
-test("a drum orbit still shifts in time and a section unrolls with a twist", async ({ page }) => {
+test("a kick zooms from a section into an empty step and twists without shifting the pattern", async ({
+  page,
+}) => {
   await page.goto("./?blank");
   const touch = await fingers(page);
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -317,13 +319,24 @@ test("a drum orbit still shifts in time and a section unrolls with a twist", asy
   await button("Kick").tap();
   await expect(page.locator("#crumb")).toContainText("Kick 1");
   await expect(sky).toHaveAttribute("data-format", "orbit");
-  await touch("Start", [90, 414], [300, 414]);
-  await touch("Move", [98, 374], [292, 454]);
+  const detail = page.locator("#closeup");
+  await touch("Start", [136, 295], [254, 295]);
+  await touch("Move", [80, 295], [310, 295]);
   await touch("End");
+  await expect(detail).toHaveClass(/rest/);
+  await expect(detail.locator("[data-pitch]")).toHaveText("Kick");
+  await detail.locator("[data-pad]").tap();
+  await expect(detail).not.toHaveClass(/rest/);
+  await touch("Start", [95, 490], [295, 490]);
+  await touch("Move", [134, 569], [256, 411]);
+  await touch("End");
+  await expect(sky).toHaveAttribute("data-shape", "grid");
   await page.locator("#source-button").tap();
-  await expect(page.locator("#phrase")).toHaveValue(/rotate 1$/);
+  const phrase = page.locator("#phrase");
+  await expect(phrase).toHaveValue(/\[C2/);
+  await expect(phrase).not.toHaveValue(/rotate/);
   await page.locator("#undo").tap();
-  await expect(page.locator("#phrase")).not.toHaveValue(/rotate/);
+  await expect(phrase).not.toHaveValue(/C2/);
 });
 
 test("a pinch follows the score, section, part and a silent step without moving the music", async ({
@@ -424,4 +437,38 @@ test("a single spread from the score reaches note focus before lift", async ({ p
   await expect(path).toContainText("Turning");
   await expect(path).not.toContainText("Voicings");
   await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("a velocity sweep is cancellable and commits as one edit during playback", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("./?rhythm");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup"),
+    v = detail.locator("[data-velocity]");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.locator("#play").tap();
+  const touch = await fingers(page);
+  await touch("Start", [512, 228]);
+  await expect(v).toHaveText("vel 99");
+  await touch("End");
+  const box = await detail.locator("[data-chart]").boundingBox(),
+    x = box.x + box.width / 2,
+    y = box.y + box.height / 2,
+    r = box.width * 0.35;
+  for (const how of ["Cancel", "End"]) {
+    await touch("Start", [x - r, y]);
+    await touch("Move", [x - r * 0.7, y - r * 0.7]);
+    await touch("Move", [x, y - r]);
+    await expect(v).toHaveText("vel 64");
+    await touch(how);
+    if (how === "Cancel") {
+      await expect(v).toHaveText("vel 99");
+      await expect(page.locator("#undo")).toBeDisabled();
+    }
+  }
+  await expect(page.locator("#undo")).toBeEnabled();
+  await page.locator("#undo").tap();
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.locator("#source-button").tap();
+  await expect(page.locator("#phrase")).toHaveValue(/^hats = \[F#2@0\.78 /);
 });

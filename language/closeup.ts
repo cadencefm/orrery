@@ -1,4 +1,5 @@
 import { type Hit, spelling } from "./phrase.ts";
+import { dialValue, moveStrength, strength, velocityDial, velocityUnits } from "./rhythm.ts";
 import { addVoice, degrees, harmony, level, removeVoice, tune } from "./voicing.ts";
 
 type Host = {
@@ -58,13 +59,56 @@ export function closeup(root: HTMLElement, host: Host) {
     initial: Hit,
     preferred: number | undefined;
   let owner: number | undefined;
+  let drum: string | undefined;
+  let velocityScale = 2.5;
+  const velocity = (value: Hit) => (drum ? strength(value) : level(value, index));
+  function adjust(value: Hit, pitch: number, delta: number) {
+    return drum ? moveStrength(value, delta) : tune(value, index, pitch, delta);
+  }
   const current = () => hit.notes[index] ?? 0;
   const visible = () => !root.hidden;
   function draw() {
+    root.classList.toggle("rest", rest);
+    root.classList.toggle("rhythm", !!drum);
+    pad.style.setProperty("--level", String(velocity(hit) * 360) + "deg");
+    get("add")
+      .querySelector("i")
+      ?.replaceChildren(drum && !rest ? "▷" : "+");
+    get("close").setAttribute("aria-label", drum ? "Close hit detail" : "Close note detail");
+    if (drum) {
+      const value = velocityUnits(hit);
+      pad.setAttribute(
+        "aria-label",
+        rest ? "Add " + drum + " hit" : "Drag for velocity, tap to hear " + drum,
+      );
+      get("add-label").textContent = rest ? "Add hit" : "Hear";
+      get("add").removeAttribute("disabled");
+      get("remove").textContent = "Erase";
+      get("tones").replaceChildren();
+      get("pitch").textContent = drum;
+      get("velocity").textContent = rest ? "rest" : "vel " + value;
+      chart.setAttribute("role", "slider");
+      chart.setAttribute("aria-label", "Hit velocity");
+      chart.setAttribute("aria-valuemin", "1");
+      chart.setAttribute("aria-valuemax", "127");
+      chart.setAttribute("aria-valuenow", String(value));
+      chart.tabIndex = 0;
+      reading.textContent = "Velocity";
+      reading.title = "";
+      reading.toggleAttribute("disabled", true);
+      get("bass").textContent = rest ? "Turn to place a hit" : "Turn to shape the hit";
+      chart.innerHTML = velocityDial(value);
+    } else {
+      for (const a of ["role", "aria-label", "aria-valuemin", "aria-valuemax", "aria-valuenow", "tabindex"])
+        chart.removeAttribute(a);
+      drawPitch();
+    }
+    host.wake();
+  }
+  function drawPitch() {
     const { voices, root: tonic, reading: chord, readings } = harmony(hit.notes, preferred);
     const focus = voices.find((v) => v.index === index);
     const multiple = voices.length > 1;
-    root.classList.toggle("rest", rest);
     pad.setAttribute("aria-label", rest ? "Add " + name(current()) : "Drag pitch and velocity, tap to hear");
     get("add-label").textContent = rest ? "Add note" : "Add voice";
     reading.textContent = rest
@@ -129,8 +173,6 @@ export function closeup(root: HTMLElement, host: Host) {
     get("remove").textContent = multiple ? "Remove voice" : "Erase";
     get("pitch").textContent = name(current());
     get("velocity").textContent = rest ? "rest" : "vel " + units(hit, index);
-    pad.style.setProperty("--level", String(level(hit, index) * 360) + "deg");
-    host.wake();
   }
   function shape(curved: boolean) {
     get("shape").textContent = curved ? "Unroll" : "Curl";
@@ -138,7 +180,18 @@ export function closeup(root: HTMLElement, host: Host) {
       .querySelector("i")
       ?.replaceChildren(curved ? "⇥" : "↶");
   }
-  function open(h: Hit, voice: number, at: number, part: string, curved: boolean, empty: boolean) {
+  function open(
+    h: Hit,
+    voice: number,
+    at: number,
+    part: string,
+    curved: boolean,
+    empty: boolean,
+    instrument?: string,
+  ) {
+    drum = instrument;
+    root.classList.toggle("long-name", (drum?.length ?? 0) > 7);
+    velocityScale = 2.5;
     rest = empty;
     shape(curved);
     if (!visible()) {
@@ -167,8 +220,10 @@ export function closeup(root: HTMLElement, host: Host) {
     bottom: number;
     reveal: number;
     points: typeof targets;
+    velocityScale: number;
   };
   function place(l: Layout) {
+    if (!origin) velocityScale = l.velocityScale;
     targets = l.points;
     const set = (el: HTMLElement, x: number, y: number) => {
       el.style.left = x + "px";
@@ -206,10 +261,15 @@ export function closeup(root: HTMLElement, host: Host) {
   }
   function move(p: Point) {
     if (!origin) return;
-    const next = tune(initial, index, change(origin.y - p.y, rise), change(p.x - origin.x, 2.5));
-    if (current() === next.notes[index] && level(next, index) === level(hit, index)) return;
+    const next = drum
+      ? moveStrength(initial, change(origin.y - p.y, velocityScale))
+      : adjust(initial, change(origin.y - p.y, rise), change(p.x - origin.x, 2.5));
+    preview(next);
+  }
+  function preview(next: Hit) {
+    if (current() === next.notes[index] && velocity(next) === velocity(hit)) return;
     hit = next;
-    const returned = current() === initial.notes[index] && level(initial, index) === level(hit, index);
+    const returned = current() === initial.notes[index] && velocity(initial) === velocity(hit);
     rest = wasRest && returned;
     draw();
     if (returned) host.restore();
@@ -219,7 +279,7 @@ export function closeup(root: HTMLElement, host: Host) {
     if (!origin) return;
     origin = undefined;
     owner = undefined;
-    if (current() !== initial.notes[index] || level(hit, index) !== level(initial, index)) host.commit(hit);
+    if (current() !== initial.notes[index] || velocity(hit) !== velocity(initial)) host.commit(hit);
   }
   function cancel() {
     if (!origin) return;
@@ -257,14 +317,14 @@ export function closeup(root: HTMLElement, host: Host) {
     draw();
     host.hear(hit);
   }
-  function nudge(pitch: number, velocity: number) {
-    const next = tune(hit, index, pitch, velocity);
+  function nudge(pitch: number, delta: number) {
+    const next = adjust(hit, pitch, delta);
     if (rest) {
       hit = next;
       draw();
       return;
     }
-    if (next.notes[index] !== current() || level(next, index) !== level(hit, index)) apply(next);
+    if (next.notes[index] !== current() || velocity(next) !== velocity(hit)) apply(next);
   }
   function key(e: KeyboardEvent) {
     if (!visible()) return false;
@@ -285,13 +345,32 @@ export function closeup(root: HTMLElement, host: Host) {
       shape(host.fold());
       return true;
     }
-    if (k === "[" || k === "]") {
-      host.advance(k === "[" ? -1 : 1);
+    if (k === "[" || k === "]" || (drum && e.target !== chart && (k === "ArrowLeft" || k === "ArrowRight"))) {
+      host.advance(k === "[" || k === "ArrowLeft" ? -1 : 1);
       return true;
     }
     const played = host.keyNote(k.toLowerCase());
     if (played) {
-      apply(tune(hit, index, (played.notes[0] ?? current()) - current(), 0));
+      if (drum) {
+        if (rest) apply(hit);
+        else host.hear(hit);
+      } else apply(tune(hit, index, (played.notes[0] ?? current()) - current(), 0));
+      return true;
+    }
+    if (drum && (k === "Delete" || k === "Backspace" || k === ".")) {
+      if (!rest) apply(null);
+      return true;
+    }
+    if (drum && e.target === chart && (k === "ArrowLeft" || k === "ArrowRight")) {
+      nudge(0, (k === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 8 : 1));
+      return true;
+    }
+    if (drum && (k === "ArrowUp" || k === "ArrowDown")) {
+      nudge(0, (k === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 8 : 1));
+      return true;
+    }
+    if (k === "Tab" && drum) {
+      (e.target === chart ? pad : chart).focus({ preventScroll: true });
       return true;
     }
     if (k === "Tab" && rest) return true;
@@ -312,8 +391,40 @@ export function closeup(root: HTMLElement, host: Host) {
     }
     return true;
   }
+  // Capture on the moon itself. The SVG is redrawn as its value changes.
+  function dial(e: PointerEvent) {
+    const rect = chart.getBoundingClientRect();
+    const dx = e.clientX - rect.left - rect.width / 2,
+      dy = e.clientY - rect.top - rect.height / 2;
+    if (Math.hypot(dx, dy) < rect.width * 0.2 || dy > Math.abs(dx)) return;
+    preview(moveStrength(initial, dialValue(dx, dy) - velocityUnits(initial)));
+  }
+  chart.onpointerdown = (e) => {
+    if (!drum || origin || e.button !== 0) return;
+    e.preventDefault();
+    chart.setPointerCapture(e.pointerId);
+    owner = e.pointerId;
+    begin(e);
+    dial(e);
+  };
+  chart.onpointermove = (e) => {
+    if (e.pointerId === owner) dial(e);
+  };
+  chart.onpointerup = (e) => {
+    if (e.pointerId !== owner) return;
+    dial(e);
+    const unchanged = velocity(hit) === velocity(initial);
+    finish();
+    if (unchanged) {
+      if (rest) apply(hit);
+      else host.hear(hit);
+    }
+  };
+  chart.onpointercancel = chart.onlostpointercapture = (e) => {
+    if (e.pointerId === owner) cancel();
+  };
   chart.onclick = (e) => {
-    if (origin) return;
+    if (origin || drum) return;
     const svg = chart.querySelector("svg");
     if (!svg) return;
     const box = svg.getBoundingClientRect(),
@@ -349,8 +460,9 @@ export function closeup(root: HTMLElement, host: Host) {
       draw();
     }
     if ("add" in d && rest) apply(hit);
+    else if ("add" in d && drum) host.hear(hit);
     else if ("add" in d && hit.notes.length < 8) apply(addVoice(hit, index), hit.notes.length);
-    if ("erase" in d && !rest) apply(removeVoice(hit, index), Math.max(0, index - 1));
+    if ("erase" in d && !rest) apply(drum ? null : removeVoice(hit, index), Math.max(0, index - 1));
     if ("nudge" in d) nudge(0, Number(d.nudge));
   };
   function neighbor(e: MouseEvent) {
@@ -433,9 +545,9 @@ export function closeup(root: HTMLElement, host: Host) {
     anchor: () => hit,
     releaseWheel,
     remember() {
-      const selected = { hit, index, step, rest, preferred };
+      const selected = { hit, index, step, rest, preferred, drum };
       return (part: string, curved: boolean) => {
-        open(selected.hit, selected.index, selected.step, part, curved, selected.rest);
+        open(selected.hit, selected.index, selected.step, part, curved, selected.rest, selected.drum);
         preferred = selected.preferred;
         if (preferred !== undefined) draw();
       };

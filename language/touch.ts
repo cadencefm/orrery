@@ -20,7 +20,6 @@ type Surface = {
   hold(e: PointerEvent): void;
   play(): void;
   fold(open: boolean): void;
-  turn(fraction: number): void;
 };
 const pt = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -49,7 +48,6 @@ export function pointers(canvas: HTMLCanvasElement, detail: HTMLElement, host: S
     | "drag"
     | "pair"
     | "pinch"
-    | "turn"
     | "drain" = "idle";
   let span = 0,
     angle = 0,
@@ -76,7 +74,7 @@ export function pointers(canvas: HTMLCanvasElement, detail: HTMLElement, host: S
     view = undefined;
     clearTimer();
     if (mode === "steer") host.dismiss();
-    if (mode === "drag" || mode === "turn" || mouse !== undefined) host.cancel();
+    if (mode === "drag" || mouse !== undefined) host.cancel();
     mouse = undefined;
     first = undefined;
     mode = contacts.size ? "drain" : "idle";
@@ -183,9 +181,8 @@ export function pointers(canvas: HTMLCanvasElement, detail: HTMLElement, host: S
         if (Math.abs(change) > Math.max(25, span * 0.18)) {
           mode = "pinch";
           spread = change > 0;
-        } else if (span >= 45 && Math.abs(turn) > 0.24) mode = "turn";
+        }
       }
-      if (mode === "turn") host.turn(turn / (2 * Math.PI));
       return;
     }
     if (mode !== "drag") {
@@ -223,7 +220,7 @@ export function pointers(canvas: HTMLCanvasElement, detail: HTMLElement, host: S
       host.start(origin, false);
       host.finish(origin);
     } else if (previous === "hold") host.hold(origin);
-    else if (previous === "drag" || previous === "turn") host.finish(e);
+    else if (previous === "drag") host.finish(e);
     else if (previous === "pinch") host.fold(spread);
     else if (previous === "pair" && !swipe && e.timeStamp - started < wait) host.play();
   }

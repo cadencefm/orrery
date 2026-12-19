@@ -28,6 +28,7 @@ import { closeup } from "./compiled/closeup.js";
 import { bindDerived, definition, editBinding, projectFile, readProject } from "./compiled/document.js";
 import { sourceLens } from "./compiled/lens.js";
 import { zoomPath } from "./compiled/navigation.js";
+import { radiusVelocity, setStrength, strength, velocityUnits } from "./compiled/rhythm.js";
 import { Session } from "./compiled/session.js";
 import { changeControl, controlTip, paintSignals, satellites, verticalLayout } from "./compiled/signals.js";
 import { pointers } from "./compiled/touch.js";
@@ -39,6 +40,7 @@ import {
   cut,
   derive,
   detach,
+  drumHit,
   drums,
   duplicate,
   editSlot,
@@ -77,20 +79,22 @@ const [seed, lumen] = await Promise.all(
   ["Crossings", "Lumen"].map(async (name) => readProject(await (await fetch("./" + name + ".json")).json())),
 );
 const study = args.has("trace") || args.has("deep");
-async function voicings() {
-  return readProject(await (await fetch("./Voicings.json")).json());
+async function exampleFile(name) {
+  return readProject(await (await fetch("./" + name + ".json")).json());
 }
-const example = args.has("voicing")
-  ? await voicings()
-  : args.has("lumen")
-    ? structuredClone(lumen)
-    : args.has("crossings")
-      ? structuredClone(seed)
-      : args.has("tidelines")
-        ? tidelines()
-        : args.has("blank")
-          ? null
-          : confluence(seed);
+const example = args.has("rhythm")
+  ? await exampleFile("Pocket")
+  : args.has("voicing")
+    ? await exampleFile("Voicings")
+    : args.has("lumen")
+      ? structuredClone(lumen)
+      : args.has("crossings")
+        ? structuredClone(seed)
+        : args.has("tidelines")
+          ? tidelines()
+          : args.has("blank")
+            ? null
+            : confluence(seed);
 let arranged = args.has("all"),
   cells = [];
 const store = "open-score.orrery.sketch";
@@ -121,7 +125,7 @@ let data = open(),
     ? "p50"
     : study
       ? "p8"
-      : args.has("crossings") || args.has("lumen") || args.has("voicing")
+      : args.has("crossings") || args.has("lumen") || args.has("voicing") || args.has("rhythm")
         ? "p2"
         : "root",
   pos = model.table.get(view)?.start ?? 0,
@@ -617,7 +621,7 @@ function paint(t) {
     sky.setAttribute(
       "aria-label",
       zoom
-        ? "Note detail. U switches between orbit and grid. Escape returns."
+        ? "Step focus. U switches between orbit and grid. Escape returns."
         : "Orrery " + format + ". Space plays, Enter cues the selected section. Escape returns.",
     );
   }
@@ -1030,17 +1034,23 @@ function files() {
         },
         gold,
       ),
-      doOnce(
-        "Afterglow",
-        "a",
-        async () => {
-          try {
-            replace(await voicings(), false, "p2");
-          } catch (err) {
-            say(err.message);
-          }
-        },
-        mint,
+      ...[
+        ["Afterglow", "a", "Voicings"],
+        ["Pocket", "p", "Pocket"],
+      ].map(([title, key, file]) =>
+        doOnce(
+          title,
+          key,
+          async () => {
+            try {
+              const song = await exampleFile(file);
+              replace(song, false, song.nodes[0].id);
+            } catch (err) {
+              say(err.message);
+            }
+          },
+          mint,
+        ),
       ),
       doOnce("Crossings", "x", () => replace(structuredClone(seed))),
     ],
@@ -1229,7 +1239,7 @@ function newPart(i) {
     })
   ) {
     go(id);
-    listen(note(drums(i) ? [36, 50, 42, 0, 0, 53][i] : mid(i)));
+    listen(drums(i) ? drumHit(i) : note(mid(i)));
   }
 }
 function changeLength(delta) {
@@ -1520,14 +1530,18 @@ function hints() {
     : "Click a sound to start · Your sketch saves in this browser";
   if (data.sections.length) t = "Click to enter   ·   Shift-click to cue   ·   Tab pins   ·   Space plays";
   if (item()) {
-    t = "Play A–K  ·  Z/X octave  ·  Right-click erase  ·  Shift-drag to borrow  ·  Tab pins";
+    t = drums(item().n.voice)
+      ? "Hold a hit or V to focus · Drag for velocity · Right-click erase · Shift-drag to borrow"
+      : "Play A–K  ·  Z/X octave  ·  Right-click erase  ·  Shift-drag to borrow  ·  Tab pins";
   }
   if (tracing && item()) {
     t = "Inputs on the left · descendants on the right · point at a step to trace · Trace to return";
   }
   if (hover?.preview && hover.step !== undefined && item()) {
     const step = hover.step;
-    if (item().slots[step] && !drums(item().n.voice)) {
+    if (drums(item().n.voice))
+      t = "Step " + (step + 1) + " · Hold or V to focus · Drag or scroll for velocity · Right-click erase";
+    else if (item().slots[step]) {
       t =
         "Step " +
         (step + 1) +
@@ -1608,17 +1622,16 @@ function hints() {
       ? "Drag notes to tune · Turn the gold ring · Drag signals or click for source"
       : "Drag notes to tune · Drag signals or click for source";
   if (touchDevice) {
-    if (drag?.type === "turn") t = "Rotation · " + item().n.phase + " steps";
-    else if (drag?.type === "note") {
+    if (drag?.type === "note") {
       const n = item()?.slots[drag.step];
       if (n)
         t =
           "Step " +
           (drag.step + 1) +
           " · " +
-          n.notes.map(pitchName).join(" ") +
+          (drums(item().n.voice) ? instruments[item().n.voice].name : n.notes.map(pitchName).join(" ")) +
           " · " +
-          Math.round(n.velocity * 127);
+          velocityUnits(n);
     } else if (!drag && !selection && !slicing) {
       t = !data.sections.length
         ? "Tap a sound or begin with a section"
@@ -1628,13 +1641,17 @@ function hints() {
             ? "Tap a step to trace · Tap a circle to follow"
             : item()
               ? drums(item().n.voice)
-                ? "Hold center for actions · Hold a hit to edit"
+                ? "Spread to zoom · Twist to curl or unroll · Hold a hit to edit"
                 : "Spread to zoom · Twist to curl or unroll · Hold a note to edit"
               : "Tap to enter · Hold and sweep to slice";
     }
   }
   if (hover?.hub && touchDevice) t = "Hold the center, slide to an action and lift";
-  if (detail.visible())
+  if (detail.visible() && drums(item().n.voice))
+    t = detail.isRest()
+      ? "Tap to add a hit · Drag up for velocity · Turn the dial to place"
+      : "Drag ↕ velocity · Turn the dial · Scroll or [ ] for steps · Tap to hear";
+  else if (detail.visible())
     t = touchDevice
       ? detail.isRest()
         ? "Tap the hollow note to play · Drag to tune · Pinch to return"
@@ -1742,7 +1759,10 @@ const point = (e) => ({ x: e.clientX, y: e.clientY });
 function noteAt(z, old, member = 0) {
   const a = item(),
     i = a.n.voice;
-  if (drums(i)) return note(old?.notes[0] ?? [36, 50, 42, 0, 0, 53][i], clamp((z + 0.79) / 1.65, 0.08, 1), 1);
+  if (drums(i)) {
+    const v = radiusVelocity(z);
+    return old ? setStrength(old, v) : drumHit(i, v);
+  }
   const pitch = clamp(Math.round((base[view] ?? mid(i)) + ((z + 0.86) * 24) / 1.72), 18, 106);
   return old
     ? { ...old, notes: old.notes.map((k) => clamp(pitch + k - old.notes[member], 12, 112)) }
@@ -1827,7 +1847,16 @@ function contactHit(e) {
 }
 function changeVelocity(step, delta) {
   const h = item().slots[step];
-  if (h) edit(() => editSlot(item(), step, { ...h, velocity: clamp(h.velocity + delta, 0.04, 1) }));
+  if (h)
+    edit(() =>
+      editSlot(
+        item(),
+        step,
+        drums(item().n.voice)
+          ? setStrength(h, strength(h) + delta)
+          : { ...h, velocity: clamp(h.velocity + delta, 0.04, 1) },
+      ),
+    );
 }
 function resizePart(id, factor) {
   const k = view + "/" + id;
@@ -1838,6 +1867,7 @@ function holdContact(e) {
   const h = contactHit(e);
   if (!h || h.hub || h.folder || h.control || selection || slicing) return actions();
   if (h.step !== undefined && item()) {
+    if (drums(item().n.voice)) return actions();
     cursor = h.step;
     showSource();
     wake();
@@ -1909,19 +1939,6 @@ function holdContact(e) {
     return;
   }
   actions();
-}
-function turnPart(fraction) {
-  const a = item();
-  if (!a || !drums(a.n.voice) || selection || slicing || arranged || bends[view] || tracing) return;
-  if (!drag) drag = { type: "turn", phase: a.n.phase, prev: structuredClone(data) };
-  if (drag.type !== "turn") return;
-  const phase = mod(drag.phase + Math.round(fraction * a.length), a.length);
-  if (phase !== a.n.phase) {
-    a.n.phase = phase;
-    update();
-    showSource();
-    hints();
-  }
 }
 function pointerDown(e, sweep) {
   if (source.unfinished()) return;
@@ -2215,7 +2232,6 @@ function pointerUp(e) {
   if (d.type === "detail") return detail.finish();
   if (d.type === "node" && !d.moved) go(d.h.id);
   if (d.type === "select") slicing = false;
-  if (d.type === "turn" && item().n.phase !== d.phase) record(d.prev);
   if (d.type === "trim") record(d.prev);
   if (d.type === "signal") {
     if (d.changed) {
@@ -2304,14 +2320,17 @@ function focusMotion(t, main) {
   const center = mix(lens.center, cursor, sweep);
   lens.displayed = center;
   const anchor = detail.anchor();
-  const target = anchor.notes[detail.voice()] ?? anchor.notes[0];
+  const target = drums(item().n.voice)
+    ? velocityUnits(anchor)
+    : (anchor.notes[detail.voice()] ?? anchor.notes[0]);
   if (lens.target !== target) {
-    lens.pitchFrom = lens.pitch ?? target;
+    lens.valueFrom = lens.value ?? target;
     lens.target = target;
     lens.pan = t;
   }
-  const pan = span ? easeFocus(clamp((t - lens.pan) / 175)) : 1;
-  lens.pitch = mix(lens.pitchFrom, target, pan);
+  const pan =
+    span && !(drums(item().n.voice) && detail.active()) ? easeFocus(clamp((t - lens.pan) / 175)) : 1;
+  lens.value = mix(lens.valueFrom, target, pan);
   if (pan < 1) wake();
   if ((k < 1 && lens.manualZoom === undefined) || sweep < 1) wake();
   const a = item();
@@ -2338,7 +2357,7 @@ function focusMotion(t, main) {
     member: detail.voice(),
     anchor,
     curve,
-    pitch: lens.pitch,
+    value: lens.value,
     settled: Math.min(pan, sweep),
     center,
   };
@@ -2349,7 +2368,10 @@ function advance(steps) {
 const pianoKeys = "awsedftgyh;jk";
 function keyNote(key) {
   const offset = pianoKeys.indexOf(key);
-  if (offset >= 0) return note((base[view] ?? mid(item().n.voice)) + offset);
+  if (offset >= 0)
+    return drums(item().n.voice)
+      ? drumHit(item().n.voice)
+      : note((base[view] ?? mid(item().n.voice)) + offset);
 }
 
 function soundDetail(h) {
@@ -2421,7 +2443,6 @@ function inspect(step, member = 0, quiet = false, suggestion, steps) {
     !a ||
     step < 0 ||
     step >= a.length ||
-    drums(a.n.voice) ||
     selection ||
     slicing ||
     arranged ||
@@ -2435,8 +2456,14 @@ function inspect(step, member = 0, quiet = false, suggestion, steps) {
   toast = "";
   const now = performance.now();
   const lastPitch = detail.visible() ? detail.anchor().notes[detail.voice()] : undefined;
-  const anchor = h ?? suggestion ?? note(lastPitch ?? base[view] ?? mid(a.n.voice));
-  if (!h) member = 0;
+  const rhythm = drums(a.n.voice);
+  const anchor =
+    h ??
+    suggestion ??
+    (rhythm
+      ? drumHit(a.n.voice, detail.visible() ? strength(detail.anchor()) : undefined)
+      : note(lastPitch ?? base[view] ?? mid(a.n.voice)));
+  if (!h || rhythm) member = 0;
   if (detail.visible() && lens) {
     const delta = steps ?? mod(step - cursor + a.length * 0.5, a.length) - a.length * 0.5;
     lens.center = step + clamp((lens.displayed ?? cursor) - cursor - delta, -3, 3);
@@ -2460,7 +2487,15 @@ function inspect(step, member = 0, quiet = false, suggestion, steps) {
     };
   }
   cursor = step;
-  detail.open(anchor, member, step, a.n.name, lens.goal === 1, !h);
+  detail.open(
+    anchor,
+    member,
+    step,
+    a.n.name,
+    lens.goal === 1,
+    !h,
+    rhythm ? instruments[a.n.voice].name : undefined,
+  );
   if (h && !quiet) soundDetail(h);
   showSource();
   hints();
@@ -2489,7 +2524,7 @@ function closestNote(p) {
   const a = item(),
     basePitch = base[view] ?? mid(a.n.voice);
   const cell = hit(p);
-  if (cell?.step !== undefined && !a.slots[cell.step])
+  if (cell?.step !== undefined && (drums(a.n.voice) || !a.slots[cell.step]))
     return { step: cell.step, member: 0, suggestion: cell.preview };
   let closest;
   a.slots.forEach((h, step) => {
@@ -2587,7 +2622,6 @@ function zoomGesture(p) {
       refresh();
       if (detail.visible()) return inward ? undefined : { note: true, inward, crossAt: 1 };
       if (item() && inward) {
-        if (drums(item().n.voice)) return;
         return { note: true, inward, crossAt: 0, target: closestNote(p), cursor };
       }
       const edge = hierarchyTarget(p, inward);
@@ -2717,11 +2751,9 @@ function interruptSettling() {
 const cancelPointers = pointers(sky, $("closeup"), {
   canNavigate() {
     interruptSettling();
-    const a = item();
     return (
       data.sections.length > 0 &&
       !!geo &&
-      (!a || !drums(a.n.voice)) &&
       !arranged &&
       !slicing &&
       !selection &&
@@ -2741,19 +2773,11 @@ const cancelPointers = pointers(sky, $("closeup"), {
   },
   navigate: navigationGesture,
   onNote(e) {
-    if (
-      e.button !== 0 ||
-      e.shiftKey ||
-      e.altKey ||
-      !item() ||
-      drums(item().n.voice) ||
-      selection ||
-      slicing ||
-      tracing
-    )
-      return false;
+    if (e.button !== 0 || e.shiftKey || e.altKey || !item() || selection || slicing || tracing) return false;
     const h = contactHit(e);
-    return h?.step !== undefined && (h.member !== undefined || !item().slots[h.step]);
+    return (
+      h?.step !== undefined && (h.member !== undefined || !item().slots[h.step] || drums(item().n.voice))
+    );
   },
   inspect(e) {
     const h = contactHit(e);
@@ -2793,7 +2817,6 @@ const cancelPointers = pointers(sky, $("closeup"), {
     } else if (drag) up();
   },
   play,
-  turn: turnPart,
   fold: (open) => {
     if (!arranged && !drag && !!bends[view] !== open) fold();
   },
@@ -2820,10 +2843,10 @@ sky.onpointerleave = () => {
   hints();
   wake();
 };
-function input(p) {
+function input(hit) {
   const a = item();
-  edit(() => editSlot(a, cursor, p === null ? null : note(p)));
-  if (p !== null) listen(note(p));
+  edit(() => editSlot(a, cursor, hit));
+  if (hit) listen(hit);
   cursor = (cursor + 1) % a.length;
   showSource();
   wake();
@@ -2967,7 +2990,7 @@ globalThis.onkeydown = (e) => {
     return;
   }
   const i = item().n.voice;
-  if (k === "z" || k === "x") {
+  if (!drums(i) && (k === "z" || k === "x")) {
     base[view] = clamp((base[view] ?? mid(i)) + (k === "z" ? -12 : 12), 24, 84);
     wake();
     return;
@@ -2979,7 +3002,7 @@ globalThis.onkeydown = (e) => {
     return;
   }
   const played = keyNote(k);
-  if (played) input(drums(i) ? [36, 50, 42, 0, 0, 53][i] : played.notes[0]);
+  if (played) input(played);
 };
 $("actions").onclick = () => actions();
 $("file").onclick = files;
