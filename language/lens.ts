@@ -192,7 +192,7 @@ export function sourceLens(host: Host) {
   }
   function locate(range: Range) {
     if (pending) return;
-    input.focus({ preventScroll: true });
+    if (!document.body.classList.contains("touch")) input.focus({ preventScroll: true });
     input.setSelectionRange(range.start, range.end);
     input.scrollTop = Math.max(
       0,
@@ -221,6 +221,7 @@ export function sourceLens(host: Host) {
   };
   input.onscroll = scroll;
   input.onkeyup = input.onclick = select;
+  if (document.body.classList.contains("touch")) element("source-close").textContent = "Done";
   element("source-close").onclick = () => (pending ? reset() : toggle());
   return {
     show,

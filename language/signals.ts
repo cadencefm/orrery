@@ -9,8 +9,25 @@ const tau = 2 * Math.PI;
 const names = { wave: "Oscillator", envelope: "Envelope", delay: "Delay", reverb: "Reverb" };
 const colors = { wave: "#f2cb8d", envelope: "#bfadff", delay: "#85caff", reverb: "#edabc9" };
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+export function verticalLayout(w: number, h: number) {
+  return h >= 480 && (w < 650 || (w <= 1024 && h >= 1.16 * w));
+}
 export function satellites(w: number, h: number, knobs: Knobs) {
-  if (w < 565 || h < 357) return [];
+  if (verticalLayout(w, h)) {
+    const r = Math.min(w * 0.095, Math.max(23, (h - 290) * 0.082), 65);
+    const left = w * 0.33,
+      right = w - left,
+      top = h * (h > 920 ? 0.18 : 0.22),
+      bottom = h * (h > 920 ? 0.83 : 0.8);
+    const items: Satellite[] = [
+      { x: left, y: top, r, kind: "wave" },
+      { x: right, y: top, r, kind: "envelope" },
+    ];
+    if (knobs.delay) items.push({ x: left, y: bottom, r, kind: "delay" });
+    if (knobs.reverb) items.push({ x: right, y: bottom, r, kind: "reverb" });
+    return items;
+  }
+  if (w < 565 || h < 340) return [];
   const r = Math.min(w * 0.07, h * 0.092, 85),
     y = h * 0.49,
     space = r + 32;
@@ -198,12 +215,12 @@ export function paintSignals(
     }
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.font = "600 13px system-ui";
+    c.font = r < 40 ? "600 11px system-ui" : "600 13px system-ui";
     c.fillStyle = hot ? ink : color;
     c.fillText(names[kind], 0, r + 17);
-    c.font = "11px Menlo,monospace";
+    c.font = r < 40 ? "9px Menlo,monospace" : "11px Menlo,monospace";
     c.fillStyle = "#adbed5";
-    c.fillText(detail, 0, r + 34);
+    c.fillText(detail, 0, r + (r < 40 ? 29 : 34));
     c.restore();
   }
 }

@@ -6,6 +6,29 @@ consecutive visits so you can handle a stretch of music as one thing.
 
 The examples open in [Orrery](https://orrery.cadence.fm/).
 
+## Play by touch
+
+Try [Lumen](https://orrery.cadence.fm/?lumen) in portrait. Tap **Play** or tap
+the sky with two fingers to start and pause. The oscillator and envelope sit
+above the notes and the two sends below. On a wide screen they sit to the sides.
+
+- **Tap a step** to hear its note or add one in a rest. Drag toward the rim
+  to raise pitch, or toward the center to lower it. On the grid, drag vertically.
+- **Hold a step** until the hint changes. Lift for the note wheel. Change pitch
+  by a semitone, play louder or softer, erase, or restore inheritance.
+- **Hold and sweep** across steps, bars or visits to select them. Lift and use
+  **Actions → Pull out**, or keep dragging into open sky.
+- **Spread two fingers** to unroll. Pinch together to curl. Twist two fingers
+  on a part orbit to rotate the phrase one step at a time. **Undo** reverses
+  a whole gesture.
+- **Hold a nearby part** and lift to play from it, pin it or change its size.
+  Hold a section to cue it. Tap the center or **Actions** for the usual wheel.
+  Use the arrows in its hub for more choices.
+
+On phones, undo, redo, arrangement and source controls are along the bottom.
+The **Source** button opens the text. Tap the text itself to type. Use **Done**
+to dismiss it, or to restore the last valid definition if a draft is incomplete.
+
 ## Make a beat
 
 1. Open [a blank sketch](https://orrery.cadence.fm/?blank). If you've already made a sketch,
@@ -42,8 +65,7 @@ To make your own, open a pitched part and choose **Listen… → Define sound**
 from its action wheel. You can also reach it from the Sound moon. Try changing
 `sine` to `triangle`. Selecting a catalog sound replaces the custom definition.
 Save JSON to keep the instrument with its phrase. When nearby parts occupy the
-sky, open **Source → Instrument** to focus on the signal controls. On small
-screens you can edit all the values in the text.
+sky, open **Source → Instrument** to focus on the signal controls. On very short screens you can edit the values in the text.
 
 See [instrument notation](spec/instruments.md) for the inputs and units.
 

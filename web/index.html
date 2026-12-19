@@ -10,9 +10,11 @@
 
     <link rel="stylesheet" href="orbit.css">
     <link rel="stylesheet" href="source.css">
+    <link rel="stylesheet" href="touch.css">
     <script type="module" src="app.js"></script>
   </head>
   <body>
+    <div id="touch-space" aria-hidden="true"></div>
     <canvas id="grain"></canvas>
     <canvas
       id="sky"
@@ -49,8 +51,8 @@
         BPM<button type="button" id="loop" aria-label="Loop section">↻</button>
       </div>
       <nav>
-        <button type="button" id="undo" title="Undo">↶</button>
-        <button type="button" id="redo" title="Redo">↷</button>
+        <button type="button" id="undo" aria-label="Undo" title="Undo">↶</button>
+        <button type="button" id="redo" aria-label="Redo" title="Redo">↷</button>
         <button type="button" id="arrange">Arrange</button>
         <button
           type="button"

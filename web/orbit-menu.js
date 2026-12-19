@@ -49,22 +49,23 @@ export function radialMenu(host, report) {
     const state = stack.at(-1);
     if (!state) return;
     const { title, caption, items, field, fixed } = state.build();
-    const choices = fixed ? items : items.filter(Boolean);
-    const limit = choices.length <= 12 ? 12 : 8;
+    const small = innerWidth < 720 || innerHeight < 520;
+    const choices = fixed && !small ? items : items.filter(Boolean);
+    const limit = small ? (innerHeight < 510 ? 6 : 8) : choices.length <= 12 ? 12 : 8;
     state.pages = Math.max(1, Math.ceil(choices.length / limit));
     state.page = Math.min(state.page, state.pages - 1);
     const list = choices.slice(state.page * limit, (state.page + 1) * limit);
     const count = list.length,
       wide = count > 8;
-    const rx = wide ? 274 : count > 5 ? 211 : 184;
-    const ry = wide ? 208 : count > 5 ? 171 : 143;
-    const width = field ? 315 : rx * 2 + 161,
-      height = field ? 204 : ry * 2 + 76;
+    const rx = small ? Math.min(215, (innerWidth - 118) / 2) : wide ? 274 : count > 5 ? 211 : 184;
+    const ry = small ? Math.min(216, (innerHeight - 80) / 2) : wide ? 208 : count > 5 ? 171 : 143;
+    const width = field ? 315 : rx * 2 + (small ? 106 : 161),
+      height = field ? 204 : ry * 2 + (small ? 60 : 76);
     const scale = Math.min(1, (innerWidth - 12) / width, (innerHeight - 16) / height);
     const bound = (v, extent, max) =>
       Math.min(Math.max(v, (extent * scale) / 2 + 5), max - (extent * scale) / 2 - 5);
-    const x = bound(anchor?.x ?? innerWidth / 2, width, innerWidth);
-    const y = bound(anchor?.y ?? innerHeight / 2, height, innerHeight);
+    const x = bound((!small && anchor?.x) || innerWidth / 2, width, innerWidth);
+    const y = bound((!small && anchor?.y) || innerHeight / 2, height, innerHeight);
     const input = host.querySelector("input");
     if (input && document.activeElement === input) {
       const previous = host.querySelector(".wheel");
@@ -80,6 +81,7 @@ export function radialMenu(host, report) {
     wheel.style.setProperty("--scale", scale);
     wheel.setAttribute("role", "group");
     wheel.setAttribute("aria-label", title);
+    wheel.classList.toggle("compact", small);
     const path = element("div", "orbit-path");
     path.style.width = rx * 2 + "px";
     path.style.height = ry * 2 + "px";
@@ -95,6 +97,7 @@ export function radialMenu(host, report) {
       for (const sign of [-1, 1]) {
         const arrow = element("button", "", sign < 0 ? "‹" : "›");
         arrow.onclick = () => page(sign);
+        arrow.setAttribute("aria-label", sign < 0 ? "Previous page" : "Next page");
         arrow.title = sign < 0 ? "Previous page [" : "Next page ]";
         pages.append(arrow);
         if (sign < 0) pages.append(element("span", "", state.page + 1 + " / " + state.pages));

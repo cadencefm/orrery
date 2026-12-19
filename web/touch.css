@@ -1,0 +1,254 @@
+#touch-space {
+  display: none;
+}
+#sky,
+#orbit-menu,
+button {
+  -webkit-touch-callout: none;
+}
+.touch kbd {
+  display: none;
+}
+.touch :is(#play, #loop, #undo, #redo),
+.touch :is(#crumb, .identity, header nav, #source-title, #source-links) button {
+  min-height: 42px;
+  min-width: 42px;
+}
+.touch #undo,
+.touch #redo {
+  display: inline-flex;
+}
+.touch #actions {
+  padding: 6px 10px;
+}
+.touch .clock {
+  font-size: 12px;
+  gap: 0;
+}
+.touch #bpm,
+.touch #phrase,
+.touch #source-ink {
+  font-size: 16px;
+}
+.touch #phrase,
+.touch #source-ink {
+  line-height: 1.42;
+}
+.touch #bpm {
+  width: 49px;
+}
+.touch #source-title {
+  gap: 6px;
+}
+.touch #source-title button {
+  padding-inline: 8px;
+}
+.touch #actions::before {
+  display: none;
+}
+.touch #source-button {
+  font-size: 13px;
+}
+.touch #hints {
+  font-size: 12px;
+}
+.touch #crumb {
+  top: 54px;
+}
+.touch #source-panel {
+  padding-top: 2px;
+}
+.touch #source-links {
+  max-height: none;
+}
+@media (max-width: 950px) {
+  .touch header {
+    padding: 0 10px;
+  }
+  .touch .identity strong,
+  .touch .identity span {
+    display: none;
+  }
+  .touch header nav {
+    gap: 1px;
+  }
+  .touch .clock {
+    left: 40%;
+  }
+  .touch #source-links {
+    max-height: 46px;
+  }
+}
+@media (max-width: 760px) {
+  body {
+    --touch-bar: calc(48px + env(safe-area-inset-bottom));
+  }
+  #touch-space {
+    display: block;
+    position: absolute;
+    height: var(--touch-bar);
+    width: 0;
+  }
+  header {
+    height: 56px;
+    padding: 0 8px;
+  }
+  .identity strong,
+  .identity span,
+  .identity svg,
+  #actions::before,
+  header kbd {
+    display: none;
+  }
+  .identity button,
+  #actions {
+    font-size: 13px;
+    padding: 6px 9px;
+    min-height: 40px;
+  }
+  .clock,
+  .touch .clock {
+    left: 50%;
+    top: 6px;
+    gap: 0;
+    padding: 0 2px;
+    font-size: 0;
+  }
+  #pos {
+    font-size: 12px;
+  }
+  #bpm,
+  .touch #bpm {
+    display: inline;
+    width: 42px;
+    padding: 2px;
+    text-align: center;
+    font-size: 16px;
+  }
+  #play,
+  #loop,
+  .touch #play,
+  .touch #loop {
+    min-width: 37px;
+    width: 37px;
+  }
+  header nav,
+  .touch header nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    justify-content: space-evenly;
+    gap: 0;
+    background: #0a101df5;
+    border-top: 1px solid #a5bbef20;
+    padding-bottom: env(safe-area-inset-bottom);
+    height: var(--touch-bar);
+  }
+  header nav #actions {
+    position: fixed;
+    right: 7px;
+    top: 7px;
+    min-width: 55px;
+  }
+  #undo,
+  #redo {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+  }
+  #source-button {
+    font-size: 13px;
+  }
+  #crumb,
+  .touch #crumb {
+    top: 51px;
+    max-width: 100vw;
+    left: 0;
+  }
+  #crumb button {
+    margin: 0;
+    padding: 0 6px;
+  }
+  #hints,
+  .touch #hints {
+    font-size: 11px;
+    line-height: 1.3;
+    bottom: calc(var(--touch-bar) + 8px);
+    padding: 0 8px;
+  }
+  body.with-source #hints {
+    display: none;
+  }
+  #source-panel {
+    bottom: var(--touch-bar);
+    padding: 0 10px 6px;
+    gap: 3px;
+  }
+  #source-title {
+    gap: 2px;
+  }
+  #source-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  #source-title button,
+  .touch #source-title button {
+    padding: 4px;
+  }
+  #source-status {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+  body.instrument-source #source-panel:has([aria-invalid]) #source-status {
+    display: block;
+  }
+  #source-panel:has([aria-invalid]) #source-title :is(#source-name, #source-phrase, #source-instrument) {
+    display: none;
+  }
+  #source-links:empty {
+    display: none;
+  }
+  .branch {
+    top: 88px;
+  }
+}
+@media (max-width: 365px) {
+  .touch #play,
+  .touch #loop {
+    min-width: 32px;
+    width: 32px;
+  }
+  #bpm,
+  .touch #bpm {
+    display: none;
+  }
+  .touch #crumb button {
+    min-width: 26px;
+  }
+}
+.touch.instrument-source #source-ink,
+.touch.instrument-source #phrase {
+  font-size: 16px;
+}
+.touch #bpm::-webkit-inner-spin-button {
+  display: none;
+}
+.touch #bpm {
+  -moz-appearance: textfield;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .touch #hints {
+    display: none;
+  }
+  .touch #crumb {
+    top: 44px;
+  }
+  .touch #source-panel {
+    height: 45vh;
+  }
+  .touch .clock {
+    top: 4px;
+  }
+}

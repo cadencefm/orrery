@@ -25,7 +25,8 @@ import { clamp, dist, mix } from "./bend.js";
 import { descend, neighborhood, pathTo } from "./branches.js";
 import { bindDerived, definition, editBinding, projectFile, readProject } from "./compiled/document.js";
 import { sourceLens } from "./compiled/lens.js";
-import { changeControl, controlTip, paintSignals, satellites } from "./compiled/signals.js";
+import { changeControl, controlTip, paintSignals, satellites, verticalLayout } from "./compiled/signals.js";
+import { pointers } from "./compiled/touch.js";
 import { confluence } from "./confluence.js";
 import {
   blank,
@@ -53,7 +54,7 @@ import {
 } from "./garden.js";
 import { contextMoons, moonAt } from "./moons.js";
 import { action, radialMenu } from "./orbit-menu.js";
-import { instruments, mod } from "./score.js";
+import { instruments, mod, pitchName } from "./score.js";
 import { forget, interval, moveSpan, ungroup, wrap } from "./sequences.js";
 
 let controls = [],
@@ -64,6 +65,8 @@ let moons = [],
 const $ = (id) => document.getElementById(id),
   sky = $("sky"),
   ctx = sky.getContext("2d");
+const touchDevice = matchMedia("(any-pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+document.body.classList.toggle("touch", touchDevice);
 const args = new URLSearchParams(location.search);
 const [seed, lumen] = await Promise.all(
   ["Crossings", "Lumen"].map(async (name) => readProject(await (await fetch("./" + name + ".json")).json())),
@@ -306,7 +309,7 @@ function go(id, back = false) {
   sync();
 }
 function up() {
-  if (arranged) {
+  if (arranged && !drag) {
     arranged = false;
     sync();
     return;
@@ -425,8 +428,11 @@ function branchUnderPointer(p) {
 }
 function layout() {
   moons = contextMoons(model, view, pins.at(-1), previousPart, W, H);
-  const y = H * 0.512,
-    r = Math.min((H - 194) * 0.411, W * 0.193, 335);
+  const portrait = document.body.classList.contains("vertical");
+  const y = portrait ? H * 0.52 : H * 0.512,
+    r = portrait
+      ? Math.min(W * 0.375, (H - 240) * 0.29, 300)
+      : Math.min(Math.max(58, (H - 194) * 0.411), W * 0.193, 335);
   const a = [{ id: view, x: W * 0.5, y, r, bend: bends[view] ?? 0, main: true }];
   if (
     item()?.patch &&
@@ -449,6 +455,22 @@ function layout() {
     group.forEach((v, i) => {
       const k = view + "/" + v.id,
         t = (i + 0.5) / group.length;
+      if (portrait) {
+        const topY = (y - r + 52) / 2,
+          bottomY = (y + r + H - 70) / 2;
+        const rowY = j ? bottomY : topY;
+        const pad = Math.min(78, W * 0.18);
+        const width = (W - 2 * pad) / group.length;
+        const maxRadius = Math.min(width * 0.39, Math.max(18, (H - y - r - 90) / 2), 42);
+        a.push({
+          ...v,
+          x: places[k]?.mobile ? places[k].x * W : pad + width * (i + 0.5),
+          y: places[k]?.mobile ? places[k].y * H : rowY,
+          r: clamp(maxRadius * (sizes[k] ?? 1), 18, Math.min(width * 0.46, 45)),
+          compact: width,
+        });
+        return;
+      }
       const x =
         W *
         (v.folder
@@ -465,8 +487,8 @@ function layout() {
       );
       a.push({
         ...v,
-        x: places[k] ? places[k].x * W : x,
-        y: places[k] ? places[k].y * H : top + t * H0 - (v.folder ? 0 : 15),
+        x: places[k] && !places[k].mobile ? places[k].x * W : x,
+        y: places[k] && !places[k].mobile ? places[k].y * H : top + t * H0 - (v.folder ? 0 : 15),
         r: radius,
       });
     });
@@ -489,7 +511,8 @@ function wake() {
 function resize() {
   wheel.refresh();
   W = innerWidth;
-  H = innerHeight - source.offset();
+  H = Math.max(180, innerHeight - source.offset() - $("touch-space").offsetHeight);
+  document.body.classList.toggle("vertical", verticalLayout(W, H));
   const d = Math.min(2, devicePixelRatio);
   for (const el of [sky, $("grain")]) {
     el.width = W * d;
@@ -552,7 +575,7 @@ function paint(t) {
   }
   const main = nodes[0];
   geo = dial(main);
-  const format = main.bend === 1 ? "grid" : "orbit";
+  const format = travel ? "folding" : main.bend === 1 ? "grid" : "orbit";
   if (sky.dataset.format !== format) {
     sky.dataset.format = format;
     sky.setAttribute(
@@ -719,7 +742,7 @@ function showDefinition(instrument, range) {
   instrumentMode = instrument;
   if (!source.active()) source.toggle();
   showSource();
-  $("phrase").focus({ preventScroll: true });
+  if (!touchDevice) $("phrase").focus({ preventScroll: true });
   if (range) source.locate(range);
   else source.reveal();
 }
@@ -759,7 +782,7 @@ function toggleSource() {
   if (drag || !data.nodes.length || wheel.visible()) return;
   source.toggle();
   showSource();
-  if (source.active() && item() && !source.unfinished()) {
+  if (!touchDevice && source.active() && item() && !source.unfinished()) {
     $("phrase").focus({ preventScroll: true });
     source.reveal();
   }
@@ -1278,9 +1301,10 @@ const explains = {
 function orbitFor(o) {
   const b = model.table.get(o.id).n;
   const radius = o.r + 52;
-  const center = o.corner
-    ? { x: clamp(o.x, radius + 32, W - radius - 32), y: clamp(o.y, radius + 80, H - radius - 52) }
-    : o;
+  const center =
+    o.corner || W < 650
+      ? { x: clamp(o.x, radius + 32, W - radius - 32), y: clamp(o.y, radius + 80, H - radius - 52) }
+      : o;
   const choices = options(b).map((c) => ({
     ...c,
     ...radial(center, (c.slot - 1) / 4, c.slot ? radius : 0),
@@ -1443,6 +1467,30 @@ function hints() {
     t = item()?.knobs?.rotation
       ? "Drag notes to tune · Turn the gold ring · Drag signals or click for source"
       : "Drag notes to tune · Drag signals or click for source";
+  if (touchDevice) {
+    if (drag?.type === "turn") t = "Rotation · " + item().n.phase + " steps";
+    else if (drag?.type === "note") {
+      const n = item()?.slots[drag.step];
+      if (n)
+        t =
+          "Step " +
+          (drag.step + 1) +
+          " · " +
+          n.notes.map(pitchName).join(" ") +
+          " · " +
+          Math.round(n.velocity * 127);
+    } else if (!drag && !selection && !slicing) {
+      t = !data.sections.length
+        ? "Tap a sound or begin with a section"
+        : arranged
+          ? "Tap to enter · Hold to cue"
+          : tracing
+            ? "Tap a step to trace · Tap a circle to follow"
+            : item()
+              ? "Hold a note for actions · Hold and sweep to slice"
+              : "Tap to enter · Hold and sweep to slice";
+    }
+  }
   $("hints").textContent = toast || t;
 }
 function hit(p) {
@@ -1452,7 +1500,15 @@ function hit(p) {
   }
   const moon = moonAt(moons, model, p);
   if (moon) return moon;
-  for (const control of controls) if (dist(control, p) < control.r + 5) return { id: view, control };
+  for (const control of controls)
+    if (
+      dist(control, p) < control.r + 5 ||
+      (touchDevice &&
+        Math.abs(p.x - control.x) < 42 &&
+        p.y > control.y + control.r &&
+        p.y < control.y + control.r + 32)
+    )
+      return { id: view, control };
   for (const o of nodes.slice().reverse()) {
     if (o.main) continue;
     if (!data.sections.length) {
@@ -1470,7 +1526,12 @@ function hit(p) {
       if (dist(o, p) < o.r + 7 || (dx >= o.r && dx < o.r + 150 && Math.abs(p.y - o.y) < 23)) return o;
       continue;
     }
-    if (dist(o, p) <= o.r + 7 || (o.id && Math.abs(p.x - o.x) < 65 && Math.abs(p.y - o.y - o.r - 20) < 23)) {
+    if (
+      dist(o, p) <= o.r + 7 ||
+      (o.id &&
+        Math.abs(p.x - o.x) < (o.compact ? o.compact * 0.46 : 65) &&
+        Math.abs(p.y - o.y - o.r - 20) < 23)
+    ) {
       return o;
     }
   }
@@ -1487,6 +1548,22 @@ function hit(p) {
         if (dist(p, geo.point(t, 1 + 5 / geo.half)) < 11) return { id: view, edge: n, side, t };
       }
     }
+  }
+  if (touchDevice && item() && !selection && !slicing && !tracing) {
+    const a = item();
+    let best = 15,
+      near;
+    a.slots.forEach((hit, step) => {
+      if (!hit) return;
+      const t = step / a.length,
+        z = noteZ(hit, a.n.voice, base[view] ?? mid(a.n.voice));
+      const d = dist(p, geo.point(t, z));
+      if (d < best) {
+        near = { id: view, t, z, step, preview: hit };
+        best = d;
+      }
+    });
+    if (near) return near;
   }
   const { t, z } = geo.invert(p),
     u = clamp(t, 0, 0.99999);
@@ -1590,20 +1667,128 @@ function extract(where) {
   sync();
   say(title(id) + "   ·   Click its ring to enter   ·   The timing stays the same");
 }
-function begin(e, g) {
+function begin(g) {
   drag = g;
-  sky.setPointerCapture(e.pointerId);
   hints();
   wake();
 }
-sky.onpointerdown = (e) => {
+function contactHit(e) {
+  return hit(point(e));
+}
+function changeVelocity(step, delta) {
+  const h = item().slots[step];
+  if (h) edit(() => editSlot(item(), step, { ...h, velocity: clamp(h.velocity + delta, 0.04, 1) }));
+}
+function resizePart(id, factor) {
+  const k = view + "/" + id;
+  sizes[k] = clamp((sizes[k] ?? 1) * factor, 0.4, 1.9);
+  wake();
+}
+function holdContact(e) {
+  const h = contactHit(e);
+  if (!h || h.hub || h.folder || h.control || selection || slicing) return actions();
+  if (h.step !== undefined && item()) {
+    cursor = h.step;
+    showSource();
+    wake();
+    const change = (delta) => {
+      const n = item().slots[cursor];
+      if (n)
+        edit(() => editSlot(item(), cursor, { ...n, notes: n.notes.map((p) => clamp(p + delta, 0, 127)) }));
+      listen(item().slots[cursor]);
+    };
+    wheel.push(() => {
+      const a = item(),
+        n = a.slots[cursor];
+      return {
+        title: n ? n.notes.map(pitchName).join(" ") : "Rest",
+        caption: "Step " + (cursor + 1) + (n ? " · " + Math.round(n.velocity * 127) : ""),
+        items: [
+          n && adjust("Pitch +", "w", () => change(1), mint),
+          n && adjust("Louder", "d", () => changeVelocity(cursor, 0.06)),
+          n && doOnce("Erase", "delete", () => edit(() => editSlot(a, cursor, null)), "#ffa697"),
+          n && adjust("Pitch −", "s", () => change(-1), mint),
+          n && adjust("Softer", "a", () => changeVelocity(cursor, -0.06)),
+          a.n.input && doOnce("Inherit", "i", () => edit(() => editSlot(a, cursor, undefined))),
+          !n && doOnce("Add note", "n", () => edit(() => editSlot(a, cursor, h.preview)), mint),
+          doOnce(
+            "Slice",
+            "x",
+            () => {
+              selection = { start: cursor, count: 1 };
+              sync();
+            },
+            gold,
+          ),
+        ],
+      };
+    }, point(e));
+    return;
+  }
+  if (h.cell || h.lane || h.corner || h.r || h.id !== view) {
+    const id = h.id;
+    const part = model.table.has(id);
+    wheel.push(
+      () => ({
+        title: title(id),
+        caption: "Navigate",
+        items: [
+          doOnce(
+            "Open",
+            "o",
+            () => {
+              arranged = false;
+              go(id);
+              sync();
+            },
+            mint,
+          ),
+          doOnce(
+            "Play here",
+            "h",
+            () => {
+              if (h.bar === undefined) return cue(id);
+              if (loop && scope()?.id !== id) {
+                loop = false;
+                publish();
+              }
+              audio.play(h.bar);
+            },
+            gold,
+          ),
+          part && doOnce(pins.includes(id) ? "Unpin" : "Pin", "p", () => pin(id)),
+          part && !h.corner && adjust("Larger", "=", () => resizePart(id, 1.2)),
+          part && !h.corner && adjust("Smaller", "-", () => resizePart(id, 1 / 1.2)),
+        ],
+      }),
+      point(e),
+    );
+    return;
+  }
+  actions();
+}
+function turnPart(fraction) {
+  const a = item();
+  if (!a || selection || slicing || arranged || bends[view] || tracing) return;
+  if (!drag) drag = { type: "turn", phase: a.n.phase, prev: structuredClone(data) };
+  if (drag.type !== "turn") return;
+  const phase = mod(drag.phase + Math.round(fraction * a.length), a.length);
+  if (phase !== a.n.phase) {
+    a.n.phase = phase;
+    update();
+    showSource();
+    hints();
+  }
+}
+function pointerDown(e, sweep) {
   if (source.unfinished()) return;
   $("phrase").blur();
   if (drag || transition || travel) return;
 
   toast = "";
   const p = point(e),
-    h = hit(p);
+    h = hit(p),
+    shift = e.shiftKey || (sweep && h && !h.r && !h.corner && !h.hub && !h.control);
   if (!data.sections.length) {
     if (h?.voice !== undefined) newPart(h.voice);
     else if (h?.section) addSection();
@@ -1612,7 +1797,7 @@ sky.onpointerdown = (e) => {
   }
   if (h?.control && item()?.patch) {
     const a = item();
-    begin(e, {
+    begin({
       type: "signal",
       control: h.control,
       p,
@@ -1624,7 +1809,7 @@ sky.onpointerdown = (e) => {
     return;
   }
   if (h?.cell) {
-    if (e.shiftKey) return cue(h.id);
+    if (shift) return cue(h.id);
     arranged = false;
     if (view === h.id) {
       hover = null;
@@ -1635,7 +1820,7 @@ sky.onpointerdown = (e) => {
   if (h?.corner) {
     if (h.role === "Sound") return soundMenu(h.id, h);
     if (e.button === 2) return pin(h.id);
-    if (e.shiftKey) {
+    if (shift) {
       if (h.bar === undefined) return cue(h.id);
       if (loop && (h.bar < scope().start || h.bar >= scope().end)) {
         loop = false;
@@ -1650,7 +1835,7 @@ sky.onpointerdown = (e) => {
     return;
   }
   if (!h && e.button === 2) return actions(p);
-  if (h?.hub && !e.shiftKey) return actions();
+  if (h?.hub && !shift) return actions();
   if (!h) {
     if (trail.length && !selection) {
       collapse(trail.at(-1));
@@ -1661,16 +1846,16 @@ sky.onpointerdown = (e) => {
     sync();
     return;
   }
-  if (!arranged && (!h.r || h.lane) && !h.hub && e.button === 0 && (selection || slicing || e.shiftKey)) {
+  if (!arranged && (!h.r || h.lane) && !h.hub && e.button === 0 && (selection || slicing || shift)) {
     const { length, index } = axis();
     const t = clamp(geo.invert(p).t);
     const step = h.step ?? index(t);
-    if (selected(step) && !e.shiftKey) {
-      begin(e, { type: "pull", grab: p, p });
-    } else if (slicing || e.shiftKey) {
+    if (selected(step) && !shift) {
+      begin({ type: "pull", grab: p, p });
+    } else if (slicing || shift) {
       hover = null;
       selection = cut(step, 0, length);
-      begin(e, { type: "select", anchor: step, last: t, turn: 0, grab: p, rim: p, origin: t });
+      begin({ type: "select", anchor: step, last: t, turn: 0, grab: p, rim: p, origin: t });
     } else {
       selection = null;
       sync();
@@ -1682,7 +1867,7 @@ sky.onpointerdown = (e) => {
     return;
   }
   if (h.id !== view) {
-    if (e.shiftKey && !selection && !slicing && e.button === 0) {
+    if (shift && !selection && !slicing && e.button === 0) {
       cue(h.id);
       return;
     }
@@ -1690,11 +1875,11 @@ sky.onpointerdown = (e) => {
       pin(h.id);
       return;
     }
-    if (h.r) begin(e, { type: "node", p, h });
+    if (h.r) begin({ type: "node", p, h });
     else go(h.id);
     return;
   }
-  if (tracing && h.step !== undefined && !selection && !slicing && !e.shiftKey && e.button === 0) {
+  if (tracing && h.step !== undefined && !selection && !slicing && !shift && e.button === 0) {
     locked = !locked || held !== h.step;
     held = cursor = h.step;
     showSource();
@@ -1703,9 +1888,9 @@ sky.onpointerdown = (e) => {
     wake();
     return;
   }
-  if (h.edge && !e.shiftKey) {
+  if (h.edge && !shift) {
     just = h.edge.id;
-    begin(e, {
+    begin({
       type: "trim",
       edge: h.edge,
       side: h.side,
@@ -1723,7 +1908,7 @@ sky.onpointerdown = (e) => {
   }
   const a = item();
   if (
-    !e.shiftKey &&
+    !shift &&
     !selection &&
     !slicing &&
     e.button === 0 &&
@@ -1749,10 +1934,18 @@ sky.onpointerdown = (e) => {
     return;
   }
   const n = old ?? noteAt(h.z);
-  begin(e, { type: "note", p, old, prev: structuredClone(data), pitch: n.notes[0], step: cursor });
+  begin({
+    type: "note",
+    p,
+    old,
+    touch: e.pointerType === "touch",
+    prev: structuredClone(data),
+    pitch: n.notes[0],
+    step: cursor,
+  });
   if (!old) setNote(cursor, n);
   listen(n);
-};
+}
 function move(p) {
   const d = drag;
   if (d.type === "signal") {
@@ -1788,6 +1981,7 @@ function move(p) {
     if (dist(d.p, p) > 5) {
       d.moved = true;
       places[view + "/" + d.h.id] = {
+        mobile: !!d.h.compact,
         x: clamp(d.h.x + p.x - d.p.x, d.h.r + 10, W - d.h.r - 10) / W,
         y: clamp(d.h.y + p.y - d.p.y, d.h.r + 78, H - d.h.r - 133) / H,
       };
@@ -1835,7 +2029,11 @@ function move(p) {
     if (!orbit && nearby && dist(nearby, p) < nearby.r + 75) orbit = orbitFor(nearby);
     previewAt(orbit?.choices.find((b) => dist(b, p) < b.r + 6));
   } else if (d.type === "note" && dist(d.p, p) > 3) {
-    const n = noteAt(geo.invert(p).z, d.old);
+    const z = geo.invert(p).z;
+    const voice = item().n.voice;
+    const adjusted =
+      d.touch && d.old ? noteZ(d.old, voice, base[view] ?? mid(voice)) + z - geo.invert(d.p).z : z;
+    const n = noteAt(adjusted, d.old);
     if (n.notes[0] !== d.pitch || drums(item().n.voice)) {
       d.changed = true;
       d.pitch = n.notes[0];
@@ -1846,7 +2044,7 @@ function move(p) {
   hints();
   wake();
 }
-sky.onpointermove = (e) => {
+function pointerMove(e) {
   if (drag) move(point(e));
   else {
     hover = hit(point(e));
@@ -1864,14 +2062,15 @@ sky.onpointermove = (e) => {
     hints();
     wake();
   }
-};
-sky.onpointerup = (e) => {
+}
+function pointerUp(e) {
   if (!drag) return;
   move(point(e));
   const d = drag;
   drag = null;
   if (d.type === "node" && !d.moved) go(d.h.id);
   if (d.type === "select") slicing = false;
+  if (d.type === "turn" && item().n.phase !== d.phase) record(d.prev);
   if (d.type === "trim") record(d.prev);
   if (d.type === "signal") {
     if (d.changed) {
@@ -1902,7 +2101,7 @@ sky.onpointerup = (e) => {
   }
   if (d.type === "note" && (!d.old || d.changed)) record(d.prev);
   sync();
-};
+}
 sky.onwheel = (e) => {
   if (source.unfinished() || drag) return;
   const h = hit(point(e));
@@ -1910,22 +2109,43 @@ sky.onwheel = (e) => {
   e.preventDefault();
   if (h.folder || h.corner) return;
   if (h.id !== view && h.r) {
-    const k = view + "/" + h.id;
-    sizes[k] = clamp((sizes[k] ?? 1) - Math.sign(e.deltaY) * 0.07, 0.64, 1.4);
-    wake();
+    resizePart(h.id, Math.exp(-e.deltaY * 0.001));
     return;
   }
-  if (item() && h.step !== undefined) {
-    const n = item().slots[h.step];
-    if (n) {
-      edit(() =>
-        editSlot(item(), h.step, { ...n, velocity: clamp(n.velocity - 0.05 * Math.sign(e.deltaY), 0.04, 1) }),
-      );
-    }
-  }
+  if (item() && h.step !== undefined) changeVelocity(h.step, -0.05 * Math.sign(e.deltaY));
 };
 sky.oncontextmenu = (e) => e.preventDefault();
-sky.onpointercancel = up;
+const cancelPointers = pointers(sky, {
+  ready: () => !source.unfinished() && !transition && !travel && !drag && !wheel.visible(),
+  start: pointerDown,
+  move: pointerMove,
+  finish: pointerUp,
+  cancel: () => {
+    if (drag) up();
+  },
+  play,
+  turn: turnPart,
+  fold: (open) => {
+    if (!arranged && !drag && !!bends[view] !== open) fold();
+  },
+  hold: holdContact,
+  hint: (e) => {
+    if (!e) {
+      hover = null;
+      hints();
+      wake();
+      return;
+    }
+    hover = contactHit(e);
+    $("hints").textContent =
+      hover?.step !== undefined
+        ? "Lift for note actions · Sweep to slice"
+        : hover?.lane || (hover && !hover.r && !hover.corner && !hover.hub && !hover.control)
+          ? "Sweep to slice · Lift for actions"
+          : "Lift for actions";
+    wake();
+  },
+});
 sky.onpointerleave = () => {
   hover = null;
   hints();
@@ -1942,7 +2162,7 @@ function input(p) {
 globalThis.onkeydown = (e) => {
   if (e.target.tagName === "INPUT" || e.repeat || e.isComposing) return;
   if (e.key === "Escape" && drag) {
-    up();
+    cancelPointers();
     return;
   }
   if (source.unfinished()) {
@@ -2076,7 +2296,10 @@ $("bpm").onchange = (e) => edit(() => (data.bpm = clamp(Math.round(+e.target.val
 $("bpm").onkeydown = (e) => {
   if (e.key === "Enter") e.target.blur();
 };
-globalThis.onresize = resize;
+globalThis.onresize = () => {
+  cancelPointers();
+  resize();
+};
 resize();
 publish();
 if (item()) audio.seek(item().start);

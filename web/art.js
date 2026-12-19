@@ -141,7 +141,17 @@ export const noteZ = (h, i, base) =>
 export const radial = (o, t, r) => ({ x: o.x + Math.sin(t * TAU) * r, y: o.y - Math.cos(t * TAU) * r });
 export const direction = (o, p) => Math.atan2(p.x - o.x, o.y - p.y) / TAU;
 export function dial(o) {
-  return projection({ ...o, w: Math.min(innerWidth * 0.49, o.r * 3.24), h: o.r * 1.38 }, o.bend ?? 0);
+  return projection(
+    {
+      ...o,
+      w:
+        o.main && document.body.classList.contains("vertical")
+          ? innerWidth * 0.88
+          : Math.min(innerWidth * 0.49, o.r * 3.24),
+      h: o.r * 1.38,
+    },
+    o.bend ?? 0,
+  );
 }
 const heat = (p) =>
   ["#80c3fb", "#a29ef5", "#c495ef", "#f1a8c9", "#faca91"][clamp(Math.floor((p - 51) / 7), 0, 4)];
@@ -427,8 +437,17 @@ export function draw(o, g, state, big = false) {
       type(name + "  ·  " + sub, x, y - g.box.h / 2 - 38, ink, 14, sans, 550, 0, true),
     );
   } else if (!o.corner) {
-    type(label(name), x, y + r + 16, hot ? gold : ink, 13, sans, 560);
-    type(o.caption ?? top, x, y + r + 33, color, 10, mono);
+    const chars = o.compact ? Math.max(3, Math.floor(o.compact / 7) - 1) : 19;
+    type(
+      name.length > chars ? name.slice(0, chars - 1) + "…" : name,
+      x,
+      y + r + 16,
+      hot ? gold : ink,
+      o.compact ? 11 : 13,
+      sans,
+      560,
+    );
+    if (!o.compact) type(o.caption ?? top, x, y + r + 33, color, 10, mono);
   }
   c.restore();
 }
@@ -598,14 +617,22 @@ export function targetRing(orbit, selected) {
   c.restore();
 }
 export function welcome(W, H) {
-  const center = { x: W / 2, y: H * 0.48 },
-    r = Math.min(W * 0.218, H * 0.253);
+  const small = W < 610,
+    center = { x: W / 2, y: H * 0.5 },
+    r = Math.min(W * (small ? 0.355 : 0.218), H * 0.253);
   glow(center.x, center.y, r * 1.57, lavender, 0.08);
   dot(center.x, center.y, r, soft + "31", 1);
   dot(center.x, center.y, r * 0.84, soft + "1a", 1);
   for (let j = 0; j < 64; j++) line(radial(center, j / 64, r * 0.95), radial(center, j / 64, r), soft + "3a");
-  type("Orrery", center.x, center.y - 17, ink, 44, sans, 560, -1.5);
-  type("Begin   ·   Q", center.x, center.y + 26, gold, 14, sans);
+  type("Orrery", center.x, center.y - 17, ink, small ? 30 : 44, sans, 560, -1.5);
+  type(
+    document.body.classList.contains("touch") ? "Tap to begin" : "Begin   ·   Q",
+    center.x,
+    center.y + 26,
+    gold,
+    14,
+    sans,
+  );
   const seed = radial(center, 0, r);
   glow(seed.x, seed.y, 70, gold, 0.2);
   dot(seed.x, seed.y, 39, "#171f2d");
@@ -625,7 +652,15 @@ export function welcome(W, H) {
         dot(...xy(radial(p, j / 8, [21, 28, 19, 22, 18, 27, 16, 20][(i + j) % 8])), 2.6, col);
       }
       type("+", p.x, p.y, ink, 21);
-      type(instruments[voice].name, p.x + (i < 2 ? 95 : -95), p.y, col, 16, sans, 560);
+      type(
+        instruments[voice].name,
+        small ? p.x : p.x + (i < 2 ? 95 : -95),
+        small ? p.y + 59 : p.y,
+        col,
+        small ? 13 : 16,
+        sans,
+        560,
+      );
       return { ...p, voice, r: 51 };
     }),
   ];
@@ -978,6 +1013,11 @@ export function drawMoon(o, state) {
   }
   if (hot) dot(x, y, r + 7, tone + "aa", 1);
   c.globalAlpha *= clamp(((o.fade ?? 1) - 0.65) / 0.35);
+  if (innerWidth < 650 || innerHeight < 540) {
+    type(role, x, y + r + 12, tone, 10, mono);
+    c.restore();
+    return;
+  }
   const side = x < innerWidth / 2 ? 1 : -1;
   const tx = x + side * (r + 15);
   c.textAlign = side > 0 ? "left" : "right";
