@@ -282,3 +282,209 @@ test("center hold works with a mouse, Escape cancels, and Q keeps its keys", asy
   await page.keyboard.press("u");
   await expect(page.locator("#sky")).toHaveAttribute("data-format", "grid");
 });
+
+test("a sustained mouse hold edits the third while time passes, with one undo", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("Space");
+  const pos = page.locator("#pos"),
+    before = await pos.innerText();
+  const detail = page.locator("#closeup");
+  await page.mouse.move(720, 320);
+  await page.mouse.down();
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await page.mouse.move(680, 297, { steps: 9 });
+  await expect(detail.locator("[data-reading]")).toHaveText("D dominant seventh");
+  await page.mouse.up();
+  await expect(pos).not.toHaveText(before);
+  await page.keyboard.press("Escape");
+  await page.locator("#source-button").click();
+  const src = page.locator("#phrase");
+  await expect(src).toHaveValue(/D4 F#4@0\.6535 A4 C5/);
+  await page.locator("#undo").click();
+  await expect(src).toHaveValue(/D4 F4 A4 C5/);
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.locator("#redo").click();
+  await expect(src).toHaveValue(/D4 F#4@0\.6535 A4 C5/);
+});
+test("keyboard can follow the bass through an inversion without changing other pitches", async ({ page }) => {
+  await page.goto("./?voicing");
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("v");
+  await page.keyboard.press("Shift+ArrowUp");
+  const detail = page.locator("#closeup");
+  await expect(detail.locator("[data-bass]")).toContainText("First inversion · F4");
+  await expect(detail.locator("[data-pitch]")).toHaveText("D5");
+  await detail.locator("[data-reading]").click();
+  await expect(detail.locator("[data-reading]")).toContainText("F major sixth");
+  await page.keyboard.press("Tab");
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await page.keyboard.press("Escape");
+  await page.locator("#undo").click();
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("browsing the score leaves loop and solo attached to their musical owners", async ({ page }) => {
+  await openCrossings(page);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.locator("#play").click();
+  await page.locator("#loop").click();
+  const label = await page.locator("#loop").getAttribute("title");
+  await page.keyboard.press("q");
+  await button("Listen…").click();
+  await button("Solo").click();
+  await page.keyboard.press("q");
+  await page.locator("#crumb").getByText("Crossings").click();
+  await expect(page.locator("#loop")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#loop")).toHaveAttribute("title", label);
+  await expect(page.locator("#solo")).toContainText("Glass 1");
+  await page.locator("#solo").click();
+  await expect(page.locator("#solo")).toBeHidden();
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("new projects own undo and recovery, cancellation keeps the playing edit", async ({ page }) => {
+  await page.goto("./?voicing");
+  await expect(page.locator("#crumb")).toContainText("Voicings");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const file = async (name) => {
+    await page.locator("#file").click();
+    await button(name).click();
+  };
+  await page.keyboard.press("Space");
+  await page.keyboard.press("v");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Escape");
+  await file("New blank");
+  await button("Cancel").click();
+  await expect(page.locator("#undo")).toBeEnabled();
+  await expect(page.locator("#crumb")).toContainText("Voicings");
+  await expect(page.locator("#pos")).not.toHaveText("01.1");
+  await file("New blank");
+  await button("Open without saving").click();
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.keyboard.press("q");
+  await button("Section").click();
+  const saved = await page.evaluate(() => localStorage.getItem("open-score.orrery.sketch"));
+  expect(JSON.parse(saved).sections.length).toBe(1);
+  await file("Lumen");
+  await button("Open without saving").click();
+  await expect(page.locator("#crumb")).toContainText("Seed");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.keyboard.press("a");
+  expect(await page.evaluate(() => localStorage.getItem("open-score.orrery.sketch"))).toBe(saved);
+  await page.goto("./?blank");
+  await expect(page.locator("#crumb")).toContainText("Untitled");
+  await file("New blank");
+  await button("Cancel").click();
+  await expect(page.locator("#crumb")).toContainText("Untitled");
+});
+test("unavailable browser storage leaves edits playable and downloadable", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw Error("full");
+    };
+  });
+  await page.goto("./?blank");
+  await expect(page.locator("#actions")).toBeVisible();
+  await page.keyboard.press("q");
+  await page.getByRole("button", { name: "Section", exact: true }).click();
+  await expect(page.locator("#hints")).toContainText("Autosave unavailable");
+  expect(JSON.parse(await save(page, "Save JSON")).sections).toHaveLength(1);
+});
+
+test("the phrase itself opens around a note and carries focus back through either projection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup"),
+    note = detail.locator("[data-pad]");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("v");
+  await expect(sky).toHaveAttribute("data-format", "detail");
+  await expect(detail.locator("[data-field]")).not.toHaveAttribute("inert", "");
+  await expect.poll(async () => Math.round((await note.boundingBox()).x + 36)).toBe(720);
+  await detail.locator("[data-close]").click();
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.keyboard.press("u");
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  await page.mouse.move(852, 406);
+  await page.mouse.down();
+  await expect(detail.locator("[data-step]")).toHaveText("Step 23");
+  await page.mouse.up();
+  await expect(detail.locator("[data-pitch]")).toHaveText("E5");
+  await expect(detail.locator("[data-field]")).not.toHaveAttribute("inert", "");
+  await page.mouse.click(808, 518);
+  await expect(detail.locator("[data-step]")).toHaveText("Step 24");
+  await expect(detail.locator("[data-pitch]")).toHaveText("D5");
+  await page.keyboard.press("[");
+  await expect(detail.locator("[data-pitch]")).toHaveText("E5");
+  await page.keyboard.press("Escape");
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("a dim interval becomes a chord voice on the same step", async ({ page }) => {
+  await page.goto("./?voicing");
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("v");
+  await page.keyboard.press("]");
+  const detail = page.locator("#closeup");
+  await expect(detail.locator("[data-pitch]")).toHaveText("E5");
+  const chart = await detail.locator("[data-chart]").boundingBox();
+  await page.mouse.click(chart.x + chart.width * 0.865, chart.y + chart.height * 0.5);
+  await expect(detail.locator("[data-pitch]")).toHaveText("G5");
+  await expect(detail.locator("[data-step]")).toHaveText("Step 07");
+  await page.keyboard.press("Escape");
+  await page.locator("#source-button").click();
+  await expect(page.locator("#phrase")).toHaveValue(/\(E5 G5\)@0\.42/);
+  await page.locator("#undo").click();
+  await expect(page.locator("#phrase")).toHaveValue(/ E5@0\.42/);
+});
+
+test("the held note keeps its step and voice while the surrounding phrase bends", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup");
+  const fold = detail.locator("[data-fold]");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("v");
+  await page.keyboard.press("Tab");
+  await expect(fold).toHaveAccessibleName("Unroll");
+  await expect(sky).toHaveAttribute("data-shape", "orbit");
+  await page.keyboard.press("u");
+  await expect(fold).toHaveAccessibleName("Curl");
+  await expect(sky).toHaveAttribute("data-shape", "grid");
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await fold.click();
+  await expect(fold).toHaveAccessibleName("Unroll");
+  await expect(sky).toHaveAttribute("data-shape", "orbit");
+  // The previous cycle's G4 is two steps to the left on the upper arc.
+  await page.mouse.click(532, 436);
+  await expect(detail.locator("[data-step]")).toHaveText("Step 31");
+  await expect(detail.locator("[data-pitch]")).toHaveText("G4");
+  await page.keyboard.press("u");
+  await page.keyboard.press("Escape");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.keyboard.press("u");
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  await page.keyboard.press("v");
+  await expect(fold).toHaveAccessibleName("Curl");
+  await expect(sky).toHaveAttribute("data-shape", "grid");
+  await fold.click();
+  await page.keyboard.press("ArrowUp");
+  await expect(detail.locator("[data-pitch]")).toHaveText("A♭4");
+  await detail.locator("[data-close]").click();
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  await page.locator("#undo").click();
+  await expect(page.locator("#undo")).toBeDisabled();
+});

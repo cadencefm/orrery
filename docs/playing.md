@@ -18,9 +18,10 @@ above the notes and the two sends below. On a wide screen they sit to the sides.
   the center without aiming, then tap a moon.
 - **Tap a step** to hear its note or add one in a rest. Drag toward the rim
   to raise pitch, or toward the center to lower it. On the grid, drag vertically.
-- **Hold a step** until the hint changes. Lift for the note wheel. Change pitch
-  by a semitone, play louder or softer, erase, or restore inheritance.
-- **Hold and sweep** across steps, bars or visits to select them. Lift and use
+- **Hold a pitched dot** to magnify that voice. Slide up or down to tune it
+  and left or right to play it softer or louder. Lift to keep the change.
+  Holding a drum hit or the space beside a pitch still opens the step wheel.
+- **Hold and sweep** from between dots across steps, bars or visits to select them. Lift and use
   **Actions → Pull out**, or keep dragging into open sky.
 - **Spread two fingers** to unroll. Pinch together to curl. Twist two fingers
   on a part orbit to rotate the phrase one step at a time. **Undo** reverses
@@ -98,6 +99,43 @@ to keep a copy of your changes to an example.
 
 See [phrase notation](spec/phrases.md) for the writing conventions.
 
+## Hear one voice move
+
+Choose **File → Afterglow** and start playback. At twelve o’clock, hold the
+second dot from the inside, F4. Slide up one rung to F♯4. Listen for the
+change from D minor seventh to D dominant seventh. Try easing the third back
+by sliding left. A quick drag before the close-up opens moves the whole chord.
+
+From the orbit, the held step turns to twelve o’clock and the pitch lines
+curve away on either side. From the grid, they stay straight. Press **U**
+or tap **Unroll** or **Curl** to change the shape around the same note.
+The left moon keeps showing the phrase and its playhead.
+
+Drag the gold note vertically for
+pitch and horizontally for velocity. Its rim shows the strength of the attack.
+Tap another note in the stack to bring that voice to the center. Tap a nearby
+event or press **[** or **]** to move through the phrase while it plays.
+
+The right moon turns an octave into twelve positions. Its top marks the root.
+The small ring marks the bass. Tap a lit degree to select it, or tap a dim
+degree to add it. Try adding the minor third to E5 at step 23 to hear E5
+and G5 together. **Add voice** suggests a free pitch. **Remove voice** takes
+out the selected pitch. With a single pitch, **Erase** leaves a rest.
+
+Compare step 1 with step 9. The same four degrees make the same shape,
+but F4 is now in the bass. Tap a chord name with ↻ to try another reading,
+such as F major sixth. This changes only the labels and diagram. When there
+is no matching chord, the degrees show intervals above the bass.
+
+Point at a note and press **V**, or use **←** and **→** to choose a step
+before pressing **V**. In detail, **Tab** cycles through voices, **↑** and
+**↓** move by semitones, and **←** and **→** adjust velocity by one.
+Hold **Shift** for octaves or larger velocity changes. **Enter** auditions
+the event. **Esc** cancels a drag. Tap the left moon or press **Esc** when
+at rest to return to the original orbit or grid. Each drag is one undo.
+Use the same gestures in the unrolled grid. An edit on a borrowed chord
+makes the whole step local. Inherit the step again to follow its source.
+
 ## Shape a phrase
 
 Time runs clockwise from the top. Click to place a note. Drag outward to raise
@@ -162,7 +200,9 @@ their boundaries.
 | Lower right | Sound, level, mute, solo and audition. The wave is a symbol. The arc shows the part level. |
 
 **Space** plays or pauses. **Enter** cues the pointed section or your current one.
-**L** loops the current passage or section. Shift-click a satellite to cue its
+**L** loops the current passage or section. The loop and any solo stay in place
+as you explore. Press **L** again to release the loop or tap the solo name to
+hear the ensemble. Cue outside the loop to leave it. Shift-click a satellite to cue its
 section. Drag a satellite to place it and scroll to resize it. **Esc** steps back.
 Undo with **Cmd/Ctrl + Z**, redo with **Cmd/Ctrl + Shift + Z**.
 

@@ -1,4 +1,4 @@
-import { clamp, dist, mix, projection, TAU } from "./bend.js";
+import { clamp, dist, mix, noteProjection, projection, TAU } from "./bend.js";
 import { cycleFor, oscillator } from "./compiled/sound.js";
 import { drums, inputs, stepAt, strikeAt } from "./garden.js";
 import { instruments, mod, pitchName } from "./score.js";
@@ -136,12 +136,12 @@ export const hues = ["#f4b092", "#ceadff", "#8bd7ca", "#9dbcf4", "#f8c784", "#dd
 export const tint = (i) => hues[[0, 0, 0, 3, 3, 3, 1, 1, 1, 2, 2, 2][i]];
 export const label = (x) => (x.length > 19 ? x.slice(0, 18) + "…" : x);
 export const mid = (v) => ([9, 0, 1, 2, 6, 7, 8, 10, 11].includes(v) ? 60 : 36);
-export const noteZ = (h, i, base) =>
-  drums(i) ? h.velocity * 1.65 - 0.79 : clamp(((h.notes[0] - base) * 1.72) / 24 - 0.86, -0.87, 0.87);
+export const noteZ = (h, i, base, member = 0) =>
+  drums(i) ? h.velocity * 1.65 - 0.79 : clamp(((h.notes[member] - base) * 1.72) / 24 - 0.86, -0.87, 0.87);
 export const radial = (o, t, r) => ({ x: o.x + Math.sin(t * TAU) * r, y: o.y - Math.cos(t * TAU) * r });
 export const direction = (o, p) => Math.atan2(p.x - o.x, o.y - p.y) / TAU;
 export function dial(o) {
-  return projection(
+  const g = projection(
     {
       ...o,
       w:
@@ -152,6 +152,8 @@ export function dial(o) {
     },
     o.bend ?? 0,
   );
+  if (!o.rotation) return g;
+  return { ...g, point: (t, z) => g.point(t + o.rotation, z), dir: (t) => g.dir(t + o.rotation) };
 }
 const heat = (p) =>
   ["#80c3fb", "#a29ef5", "#c495ef", "#f1a8c9", "#faca91"][clamp(Math.floor((p - 51) / 7), 0, 4)];
@@ -208,10 +210,26 @@ function trace(g, slots, i, base, big, play, edits = {}, phase = 0, shadow = [])
     }
     if (!h) continue;
     const y = z(h),
-      v = h.velocity,
+      v = h.velocities?.[0] ?? h.velocity,
       d = big ? 3 + v * 5 : clamp(r * 0.05, 1.8, 4) * (0.5 + v * 0.7);
     if (drums(i)) spoke(g, t, col(h) + "b0", -0.86, y, 2);
     if (b > 0.2) band(g, t, Math.min(1, t + h.len / n), y, 0.055, col(h) + "af");
+    if (big && !drums(i) && h.notes.length > 1) {
+      const tones = h.notes.map((_, m) => noteZ(h, i, base, m));
+      line(g.point(t, Math.min(...tones)), g.point(t, Math.max(...tones)), "#c9ceef99", 1.4);
+      for (let m = 1; m < h.notes.length; m++) {
+        const color = heat(h.notes[m]);
+        if (b > 0.2) band(g, t, Math.min(1, t + h.len / n), tones[m], 0.055, color + "af");
+        timeDot(
+          g,
+          t,
+          tones[m],
+          3 + (h.velocities?.[m] ?? h.velocity) * 5,
+          color,
+          play >= 0 && mod(play * n - j, n) < 0.84,
+        );
+      }
+    }
     timeDot(g, t, y, d, col(h), play >= 0 && mod(play * n - j, n) < 0.84);
     if (Object.hasOwn(edits, mod(j - phase, n))) dot(...xy(g.point(t, y)), d + 2.7, gold, 1.5);
   }
@@ -268,12 +286,12 @@ export function draw(o, g, state, big = false) {
             ? "Rest"
             : pitchName(guess.notes[0]);
         if (guess && !drums(n.voice)) {
-          const z = noteZ(guess, n.voice, low);
+          const z = noteZ(guess, n.voice, low, hover.member);
           rail(g, z, gold + "77", 1);
           dot(...xy(g.point(k / length, z)), 8.5, gold, 1.2);
         }
         top = "Step " + (k + 1);
-        sub = h ? "vel " + Math.round(h.velocity * 127) : "Click to add";
+        sub = h ? "vel " + Math.round((h.velocities?.[hover.member] ?? h.velocity) * 127) : "Click to add";
       }
     }
     if (big && state.tracing && !selection) {
@@ -284,6 +302,11 @@ export function draw(o, g, state, big = false) {
       sub = n.name.slice(0, 16);
     }
     trace(g, item.slots, n.voice, low, big, on ? play : -1, n.input ? n.notes : {}, n.phase, item.inherited);
+    if (big && state.member !== undefined && item.slots[cursor]) {
+      const p = g.point(cursor / length, noteZ(item.slots[cursor], n.voice, low, state.member));
+      glow(p.x, p.y, 23, gold, 0.55);
+      dot(p.x, p.y, 12, gold, 1.8);
+    }
     if (state.marks?.has(id)) {
       for (const j of state.marks.get(id)) {
         const h = item.slots[j];
@@ -401,11 +424,9 @@ export function draw(o, g, state, big = false) {
     }
   }
   if (big && selection) {
-    const { start, count } = selection;
-    const { unit, edge, length } = state.axis;
-    const lo = edge(start),
-      hi = edge(start + count);
-    const offset = item ? mix(-0.5, 0, amount) / length : 0;
+    const { count } = selection;
+    const { unit } = state.axis;
+    const [lo, hi] = state.axis.range(selection, amount);
     const ranges =
       hi > 1 && amount
         ? [
@@ -414,10 +435,10 @@ export function draw(o, g, state, big = false) {
           ]
         : [[lo, hi]];
     for (const [l, h] of ranges) {
-      band(g, l + offset, h + offset, 0, 1.98, gold + "2b");
-      rail(g, 1, gold, 3, l + offset, h + offset);
-      rail(g, -1, gold + "ac", 1.5, l + offset, h + offset);
-      for (const t of [l + offset, h + offset]) {
+      band(g, l, h, 0, 1.98, gold + "2b");
+      rail(g, 1, gold, 3, l, h);
+      rail(g, -1, gold + "ac", 1.5, l, h);
+      for (const t of [l, h]) {
         spoke(g, t, gold + "95");
         timeDot(g, t, 1, 4, gold, true);
       }
@@ -452,6 +473,258 @@ export function draw(o, g, state, big = false) {
   }
   c.restore();
 }
+// Magnify the neighborhood of a single attack, including across the seam.
+export function focusPhrase(g, state, width, height, motion) {
+  const { amount: zoom, center, member } = motion;
+  const { model, view, cursor, base, playing, pos } = state;
+  const a = model.table.get(view),
+    n = a.length,
+    hit = a.slots[cursor];
+  const low = base[view] ?? mid(a.n.voice);
+  const small = width < 700;
+  const compact = motion.compact;
+  const radius = compact
+    ? Math.min(width * 0.133, height * 0.087, 84)
+    : Math.min(width * 0.065, height * 0.101, 99);
+  const left = { x: width * (compact ? 0.225 : 0.132), y: compact ? 106 + radius : height * 0.438 };
+  const right = { x: width - left.x, y: left.y };
+  const top = compact ? Math.min(height - 234, left.y + 1.3 * radius + 77) : Math.max(114, height * 0.139);
+  const bottom = height - 95;
+  const x = width / 2,
+    y = (top + bottom) * 0.5;
+  const reach = Math.max(68, (bottom - top) / 2 - 32);
+  const pitch = hit.notes[member] ?? hit.notes[0];
+  const widthSpan = width * (compact ? 0.47 : 0.269);
+  const unit = clamp(widthSpan / 4.4, small ? 70 : 86, 107);
+  const field = noteProjection(x, y, widthSpan, reach, unit, center, motion.curve);
+  const extent = Math.ceil(field.edge(y + reach, widthSpan, Infinity));
+  const displacement = (delta) => reach * Math.tanh((delta * Math.min(27, reach / 5)) / reach);
+  const railY = (p) => y - displacement(p - motion.pitch);
+  const phase = partPhase(a, pos);
+  function path(from, to, project) {
+    const count = Math.max(1, Math.ceil(Math.abs(to - from) * 6));
+    c.beginPath();
+    for (let i = 0; i <= count; i++) {
+      const pt = project(mix(from, to, i / count));
+      if (i === 0) c.moveTo(pt.x, pt.y);
+      else c.lineTo(pt.x, pt.y);
+    }
+  }
+  const reveal = clamp((zoom - 0.32) / 0.68);
+  const opacity = (s, yy = y) => clamp((field.edge(yy) - Math.abs(s - center)) / 1.18);
+  const points = [];
+  const lanes = [];
+  // Keep neighboring voices separated even at a unison or an extreme register.
+  const order = hit.notes.map((p, m) => ({ p, m })).sort((l, r) => l.p - r.p);
+  const held = order.findIndex((v) => v.m === member);
+  lanes[member] = y;
+  for (const dir of [-1, 1]) {
+    const count = dir === 1 ? order.length - held - 1 : held;
+    let last = 0;
+    for (let i = 1; i <= count; i++) {
+      const { m, p } = order[held + i * dir];
+      const spacing = Math.min(46, (reach - 22) / count);
+      const level = Math.min(
+        reach - (count - i) * spacing,
+        Math.max(Math.abs(displacement(p - pitch)), last + spacing + (i === 1 ? 22 : 0)),
+      );
+      lanes[m] = y - dir * level;
+      last = level;
+    }
+  }
+  // Stretch the rails with the voicing. A pitch elsewhere in the phrase
+  // stays level with the same pitch in a tightly spaced chord.
+  const shifts = order.map(({ m, p }) => ({
+    p,
+    from: railY(p),
+    to: mix(railY(p), lanes[m], motion.settled),
+  }));
+  function heightOf(p) {
+    if (p === pitch) return railY(p);
+    const j = shifts.findIndex((v) => v.p >= p);
+    const left = shifts[j < 0 ? shifts.length - 1 : j - 1] ?? { from: y + reach, to: y + reach };
+    const right = shifts[j] ?? { from: y - reach, to: y - reach };
+    return mix(left.to, right.to, clamp((left.from - railY(p)) / Math.max(0.001, left.from - right.from)));
+  }
+  const heard = phase < 0 ? -1 : phase * n;
+  const shifted = Math.round((center - heard) / n) * n + heard;
+  const hero = { x, y };
+  c.save();
+  alpha(reveal, () => {
+    for (const moon of [left, right]) {
+      c.save();
+      c.beginPath();
+      c.setLineDash([1, 7]);
+      c.moveTo(moon.x, moon.y);
+      c.bezierCurveTo(moon.x, y, mix(moon.x, x, 0.54), y, x, y);
+      stroke("#adcce43b");
+      c.restore();
+    }
+  });
+  const skyFade = clamp(zoom * 2.3);
+  alpha(skyFade, () => {
+    const feather = c.createLinearGradient(x - widthSpan, 0, x + widthSpan, 0);
+    for (const [k, color] of [
+      [0, "#b9cffa00"],
+      [0.26, "#b9cffa22"],
+      [0.5, "#b9cffa35"],
+      [0.74, "#b9cffa22"],
+      [1, "#b9cffa00"],
+    ])
+      feather.addColorStop(k, color);
+    let lastLabel = Infinity;
+    const labelAt = (yy) => field.point(center - field.edge(yy, widthSpan - 14, Infinity), yy);
+    const selectedLabel = labelAt(railY(pitch));
+    for (let p = Math.max(0, pitch - 18); p <= Math.min(127, pitch + 18); p++) {
+      const yy = heightOf(p);
+      const strength = 1 - ((yy - y) / reach) ** 2;
+      alpha(strength, () => {
+        const ends = field.edge(yy);
+        const z = noteZ({ notes: [p] }, a.n.voice, low);
+        path(center - ends, center + ends, (j) => position(j, z, yy));
+        stroke(feather, p === pitch ? 1.8 : 0.8);
+        const label = labelAt(yy);
+        if (
+          Math.abs(p - pitch) <= 7 &&
+          (p === pitch ||
+            (lastLabel - label.y > 15 && Math.abs(label.y - selectedLabel.y) > 15 && label.y < bottom - 40))
+        ) {
+          lastLabel = label.y;
+          alpha(reveal, () =>
+            type(pitchName(p), label.x, label.y, p === pitch ? gold : soft, 11, mono, 500, 0, true),
+          );
+        }
+      });
+    }
+    // Stop the spokes at the foot of the staff, above the action moons.
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, width, bottom - 28);
+    c.clip();
+    for (let j = Math.floor(center) - extent; j <= Math.ceil(center) + extent; j++) {
+      alpha(opacity(j), () => {
+        const col = mod(j, n) % 4 === 0;
+        const from = position(j, 1, y - reach),
+          to = position(j, -1, y + reach);
+        line(from, to, j === cursor ? "#ffdea14a" : col ? "#a6c9fe24" : "#a6c9fe10");
+        const label = field.point(j, top + 2);
+        if (Math.abs(label.x - x) > 99 && Math.abs(label.x - x) < widthSpan + 12 && (!small || col))
+          alpha(reveal, () => type(mod(j, n) + 1, label.x, label.y, soft, 11));
+      });
+    }
+    if (playing && heard >= 0)
+      alpha(reveal * opacity(shifted), () =>
+        hand({ point: (_, z) => field.point(shifted, y - z * reach) }, 0),
+      );
+    c.restore();
+  });
+  const project = (step, m) => {
+    const h = a.slots[mod(step, n)],
+      p = h.notes[m];
+    const startZ = noteZ(h, a.n.voice, low, m);
+    const yy = step === cursor ? mix(heightOf(p), lanes[m], motion.settled) : heightOf(p);
+    const rank = order.findIndex((v) => v.m === m) - held;
+    const tight =
+      step === cursor && m !== member && (reach - 22) / (rank > 0 ? order.length - held - 1 : held) < 42;
+    const stagger = tight && Math.abs(rank) % 2 === 0 ? 42 : 0;
+    return { ...position(step, startZ, yy, stagger), startZ, yy, stagger };
+  };
+  function position(s, z, yy, stagger = 0) {
+    const start = g.point(s / n, z),
+      end = field.point(s, yy);
+    return { x: mix(start.x, end.x + stagger, zoom), y: mix(start.y, end.y, zoom) };
+  }
+  const events = [];
+  const start = Math.floor(center) - extent,
+    end = Math.ceil(center) + extent;
+  for (let s = Math.min(0, start); s <= Math.max(n - 1, end); s++) {
+    const h = a.slots[mod(s, n)];
+    if (!h) continue;
+    const strength = s === cursor ? 1 : clamp(extent - Math.abs(s - center));
+    events.push({ s, h, strength });
+  }
+  c.save();
+  if (zoom > 0.5) {
+    const padding = (1 - zoom) * width;
+    c.beginPath();
+    c.rect(
+      x - widthSpan - 10 - padding,
+      top + 8 - padding,
+      widthSpan * 2 + 20 + padding * 2,
+      bottom - top - 25 + padding * 2,
+    );
+    c.clip();
+  }
+  const edges = c.createLinearGradient(x - widthSpan, 0, x + widthSpan, 0);
+  edges.addColorStop(0, "#00000000");
+  edges.addColorStop(0.22, "#b7ace8a6");
+  edges.addColorStop(0.78, "#d6b6e2a6");
+  edges.addColorStop(1, "#00000000");
+  for (let k = 1; k < events.length; k++) {
+    const prev = events[k - 1],
+      next = events[k];
+    if (!prev.strength && !next.strength) continue;
+    const a = project(prev.s, 0),
+      b = project(next.s, 0);
+    const first = Math.max(prev.s, center - extent),
+      last = Math.min(next.s, center + extent);
+    if (first >= last) continue;
+    alpha((prev.strength + next.strength) * 0.5 * skyFade, () => {
+      path(first, last, (s) => {
+        const f = 0.5 - 0.5 * Math.cos((Math.PI * (s - prev.s)) / (next.s - prev.s));
+        return position(s, mix(a.startZ, b.startZ, f), mix(a.yy, b.yy, f));
+      });
+      stroke(edges, 1.6);
+    });
+  }
+  for (const { s, h, strength } of events) {
+    if (strength <= 0) continue;
+    const here = s === cursor;
+    alpha(strength, () => {
+      const pts = h.notes.map((_, m) => project(s, m));
+      if (h.notes.length > 1) {
+        const sorted = pts.slice().sort((a, b) => a.yy - b.yy);
+        alpha(opacity(s), () => line(sorted[0], sorted.at(-1), here ? "#b3b5e282" : "#b3b5e247", 1.4));
+      }
+      pts.forEach((pt, m) => {
+        const col = here && m === member ? gold : heat(h.notes[m]);
+        const v = h.velocities?.[m] ?? h.velocity;
+        const live = playing && heard >= 0 && mod(heard - s, n) < 0.85;
+        const limit = center + field.edge(pt.yy);
+        const fade = here ? 1 : opacity(s, pt.yy);
+        if (fade === 0) return;
+        c.save();
+        c.globalAlpha *= fade;
+        const end = Math.min(s + h.len, limit);
+        if (end > s && s >= center - field.edge(pt.yy)) {
+          const last = position(end, pt.startZ, pt.yy, pt.stagger);
+          const grad = c.createLinearGradient(pt.x, pt.y, last.x, last.y);
+          grad.addColorStop(0, col + (here ? "96" : "5d"));
+          grad.addColorStop(1, col + (s + h.len > limit ? "00" : here ? "44" : "28"));
+          path(s, end, (t) => position(t, pt.startZ, pt.yy, pt.stagger));
+          c.lineCap = "butt";
+          stroke(grad, mix(g.half * 0.11, here ? 10 : 6, zoom));
+          c.lineCap = "round";
+        }
+        const r = mix(3 + v * 5, here ? (m === member ? 31 : 15) : 5 + v * 5, zoom);
+        star(pt.x, pt.y, r, col, live);
+        if (here && m === member) dot(pt.x, pt.y, r + 4, gold, 1.4);
+        c.restore();
+        if (strength * fade > 0.3 || here) points.push({ ...pt, step: mod(s, n), member: m, here });
+      });
+    });
+  }
+  c.restore();
+  alpha(reveal, () => {
+    const mini = { ...left, id: view, r: radius, color: tint(a.n.voice), corner: true };
+    draw(mini, dial(mini), { ...state, member: undefined });
+    const p = dial(mini).point(cursor / n, noteZ(hit, a.n.voice, low, member));
+    dot(p.x, p.y, 5.8, gold, 1.5);
+  });
+  c.restore();
+  return { width, height, ...hero, radius, left, right, top, bottom, reveal, points };
+}
+
 export function connection(main, node, g, state) {
   const { model, view } = state;
   const v = model.table.get(view)?.n,
@@ -464,16 +737,10 @@ export function connection(main, node, g, state) {
   const child = model.parent.get(node.id) === view;
   const start = child ? ((use.start + use.end) * 0.5 - owner.start) / owner.bars : direction(main, node);
   const t = start;
-  if (
-    src === b &&
-    src &&
-    src.input.mode !== "link" &&
-    src.input.count <= model.table.get(view).length &&
-    (g.amount === 0 || (g.amount === 1 && src.input.start + src.input.count <= model.table.get(view).length))
-  ) {
+  const handles = src && src === b && state.axis.handles(src.input, g.amount);
+  if (handles) {
     const n = model.table.get(view).length;
-    const a = (src.input.start - (g.amount ? 0 : 0.5)) / n,
-      u = a + src.input.count / n;
+    const [a, u] = handles;
     const strong = node.id === state.hover?.id || node.id === state.just;
     rail(g, 1 + 5 / g.half, gold + (strong ? "fd" : "ad"), strong ? 3.5 : 1.65, a, u);
     for (const q of [a, u]) {
@@ -535,13 +802,11 @@ export function curl(g, state, p, grab) {
   const { start, count } = selection;
   const u = clamp(dist(p, grab) / 146),
     ease = u * u * (3 - 2 * u);
-  const lo = axis.edge(start),
-    hi = axis.edge(start + count);
-  const offset = part ? (-0.5 * (1 - g.amount)) / axis.length : 0;
+  const [lo, hi] = axis.range(selection, g.amount);
   const width = (hi - lo) * g.box.w;
   const box = { x: p.x, y: p.y, r: 61, w: mix(width, 192, ease), h: mix(g.box.h, 78, ease) };
   const dial = projection(box, g.amount * (1 - ease));
-  const t0 = lo + offset;
+  const t0 = lo;
   const turn = mod(t0 + 0.5, 1) - 0.5;
   const shift = part ? -0.5 / count : 0;
   const point = (t, z) => {
@@ -570,14 +835,17 @@ export function curl(g, state, p, grab) {
     const low = base[view] ?? mid(part.n.voice);
     for (let j = 0; j < count; j++) {
       const h = part.slots[(start + j) % part.length];
-      if (h) {
-        star(
-          ...xy(point((j + 0.5 * (1 - g.amount * (1 - ease))) / count, noteZ(h, part.n.voice, low))),
-          4.2,
-          drums(part.n.voice) ? tint(part.n.voice) : heat(h.notes[0]),
-          true,
-        );
-      }
+      if (h)
+        for (const [member, pitch] of h.notes.entries()) {
+          star(
+            ...xy(
+              point((j + 0.5 * (1 - g.amount * (1 - ease))) / count, noteZ(h, part.n.voice, low, member)),
+            ),
+            4.2,
+            drums(part.n.voice) ? tint(part.n.voice) : heat(pitch),
+            true,
+          );
+        }
     }
   } else if (span.children) {
     for (const s of span.children.slice(start, start + count)) {

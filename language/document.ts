@@ -7,6 +7,7 @@ import {
   printCell,
   type Range,
   type Step,
+  spelling,
 } from "./phrase.ts";
 
 const modes = { mask: "meet", prefer: "weave", stack: "stack", chain: "chain" } as const;
@@ -175,13 +176,35 @@ function write(node: Part, nameOf: (id: string) => string) {
   function change(r: Range, text: string) {
     edits.push({ ...r, text });
   }
+  function writeCell(cell: Cell, hit: Hit | null) {
+    if (same(cell, hit)) return;
+    const old = cell.value;
+    if (
+      !old ||
+      !hit ||
+      !cell.tones ||
+      cell.tones.length !== hit.notes.length ||
+      old.velocity !== hit.velocity ||
+      old.len !== hit.len
+    ) {
+      change(cell, printCell(hit));
+      return;
+    }
+    for (const [i, tone] of cell.tones.entries()) {
+      const next = hit.notes[i];
+      if (next !== undefined && next !== old.notes[i]) change(tone.pitch, spelling(next));
+      const velocity = hit.velocities?.[i] ?? null;
+      if (velocity !== (old.velocities?.[i] ?? null))
+        change({ start: tone.pitch.end, end: tone.end }, velocity === null ? "" : "@" + velocity);
+    }
+  }
   const input = node.input;
   if (base.kind === "pattern" && !input) {
     if (base.cells.length !== node.length) change(base, pattern(node));
     else
       base.cells.forEach((cell, k) => {
         const value = node.notes[k] ?? null;
-        if (!same(cell, value)) change(cell, printCell(value));
+        writeCell(cell, value);
       });
   } else if (base.kind === "use" && input) {
     change(base.token, nameOf(input.a));
@@ -210,7 +233,7 @@ function write(node: Part, nameOf: (id: string) => string) {
       const key = String(+s.index.text),
         hit = extras.get(key);
       if (hit === undefined) change(s, "");
-      else if (!same(s.cell, hit)) change(s.cell, printCell(hit));
+      else writeCell(s.cell, hit);
       extras.delete(key);
     }
   }

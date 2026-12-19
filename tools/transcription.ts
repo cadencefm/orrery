@@ -2,7 +2,7 @@
 import { type Expression, PPQ } from "../music/expression.ts";
 
 const step = PPQ / 4;
-type Slot = { notes: number[]; velocity: number; len: number } | null;
+type Slot = import("../language/phrase.ts").Hit | null;
 type Part = { name: string; slots: Slot[]; phase: number; accents?: number[] | undefined };
 type Section = { name: string; bars: number; parts: Part[] };
 
@@ -48,7 +48,10 @@ function phrase(slots: Slot[], policy: PitchPolicy): Expression {
     const interval = (next - index) * step;
     strikes.push({ extent: interval, trigger: true });
     const extent = policy === "hold" ? interval : step;
-    const chord = hit.notes.map((note) => ({ extent, value: { note, velocity: hit.velocity } }));
+    const chord = hit.notes.map((note, i) => ({
+      extent,
+      value: { note, velocity: hit.velocities?.[i] ?? hit.velocity },
+    }));
     pitches.push(chord.length === 1 && chord[0] ? chord[0] : { layer: chord });
     if (extent < interval) pitches.push({ rest: interval - extent });
   }

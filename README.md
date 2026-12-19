@@ -15,7 +15,8 @@ To start from silence, open [a blank sketch](https://orrery.cadence.fm/?blank). 
 ring and slide toward an action moon, or press **Q**.
 
 **File → Save JSON** keeps an editable copy. **Export WAV** renders stereo audio.
-Only the blank-sketch page autosaves. It uses one slot in this browser at this address.
+Blank sketches autosave to one slot in this browser. Open **?blank** to recover it.
+Examples and imported files use explicit JSON saves. Each project has its own undo history.
 Save a copy before opening another score or changing hosts.
 
 - [Playing Orrery](docs/playing.md) covers note entry, linked phrases, trace and navigation.

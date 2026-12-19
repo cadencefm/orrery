@@ -50,3 +50,26 @@ export function projection(box, amount) {
   }
   return { box, amount, point, dir, invert, half };
 }
+
+// Time runs along the tangent at the held note. Pitch changes the radius.
+// Reducing curvature all the way to zero gives the straight piano roll.
+export function noteProjection(x, y, span, reach, unit, center, curve) {
+  const k = curve / Math.max(1.22 * span, 2.25 * reach);
+  const radiusScale = (height) => 1 + (y - height) * k;
+  function point(step, height) {
+    const run = (step - center) * unit;
+    if (!k) return { x: x + run, y: height };
+    const angle = run * k;
+    const radius = radiusScale(height) / k;
+    return { x: x + Math.sin(angle) * radius, y: height + 2 * radius * Math.sin(angle / 2) ** 2 };
+  }
+  // Each rail meets the fading edge at a different musical time.
+  function edge(height, offset = span, floor = y + reach + 4) {
+    if (!k) return offset / unit;
+    const curvature = k / radiusScale(height);
+    const side = Math.asin(Math.min(0.94, offset * curvature));
+    const below = 2 * Math.asin(Math.sqrt(clamp((floor - height) * curvature * 0.5)));
+    return Math.min(side, below) / (unit * k);
+  }
+  return { point, edge };
+}

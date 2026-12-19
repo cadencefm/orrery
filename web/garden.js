@@ -122,6 +122,10 @@ function validEvent(v) {
       v.notes.length > 0 &&
       v.notes.length <= 8 &&
       v.notes.every((m) => integer(m, 0, 127)) &&
+      (v.velocities === undefined ||
+        (Array.isArray(v.velocities) &&
+          v.velocities.length === v.notes.length &&
+          v.velocities.every((w) => w === null || (Number.isFinite(w) && w > 0 && w <= 1)))) &&
       Number.isFinite(v.velocity) &&
       v.velocity > 0 &&
       v.velocity <= 1 &&
@@ -135,8 +139,13 @@ function combine(mode, x, y) {
   if (mode === "weave") return x ?? y;
   if (mode === "stack") {
     if (!x || !y) return x ?? y;
+    const notes = [...new Set([...x.notes, ...y.notes])].slice(0, 8);
+    const velocities = notes.map(
+      (p) => x.velocities?.[x.notes.indexOf(p)] ?? y.velocities?.[y.notes.indexOf(p)] ?? null,
+    );
     return {
-      notes: [...new Set([...x.notes, ...y.notes])].slice(0, 8),
+      notes,
+      ...(velocities.some((v) => v !== null) ? { velocities } : {}),
       len: Math.max(x.len, y.len),
       velocity: Math.max(x.velocity, y.velocity),
     };
@@ -273,6 +282,9 @@ export function compile(d) {
             t: (tick % 16) / 16,
             len: h.len / 16,
             velocity: h.velocity * volume,
+            ...(h.velocities
+              ? { velocities: h.velocities.map((v) => (v === null ? null : v * volume)) }
+              : {}),
           });
         }
       }

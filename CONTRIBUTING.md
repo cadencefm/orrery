@@ -113,6 +113,8 @@ DNS belongs to the domain owner. The workflow needs no cloud credentials.
 | What stays visible as you travel | [branches.js](web/branches.js) groups related parts. [moons.js](web/moons.js) places the corners and maps a click back to song time. |
 | Finger gestures | [touch.ts](language/touch.ts) distinguishes taps, holds, drags and pairs of contacts before the canvas commits an edit. [Touch tests](e2e/touch.spec.mjs) send simultaneous contacts through Chromium. |
 | How a gesture maps to music | [bend.js](web/bend.js) projects time and pitch into screen coordinates and back. [art.js](web/art.js) draws the score. |
+| Editing a voice | [voicing.ts](language/voicing.ts) relates written pitches to degrees, register and dynamics. [closeup.ts](language/closeup.ts) handles magnified edits. Try [Afterglow](web/Voicings.json) at `/?voicing`. |
+| Undo and save points | [session.ts](language/session.ts) tracks revisions for the active document. |
 | Interaction and commands | [app.js](web/app.js) coordinates the session. [orbit-menu.js](web/orbit-menu.js) presents the choices. |
 | Instrument bindings | [instrument.ts](language/instrument.ts) resolves the signal expressions. [sound.ts](language/sound.ts) supplies the shared oscillator and envelope math. [signals.ts](language/signals.ts) draws the controls and maps gestures to source tokens. |
 | Sound | [audio.js](web/audio.js) connects the browser to the worklet. [engine.js](web/engine.js) renders both live playback and [WAV export](web/render.js). |

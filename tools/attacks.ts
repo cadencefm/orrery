@@ -6,6 +6,7 @@ type Attack = {
   at: number;
   pitches: number[];
   velocity: number;
+  velocities?: number[];
   gateTicks: number;
 };
 function members(frame: Frame) {
@@ -28,14 +29,18 @@ function* strike(pitch: Frame, pulse: Frame, accent: number): Generator<Omit<Att
     return value;
   });
   const level = sharedVelocity ?? notes[0]?.velocity;
-  if (level === undefined || notes.some((note) => (sharedVelocity ?? note.velocity) !== level)) {
-    throw Error("Expected a chord with one velocity");
-  }
+  if (level === undefined) throw Error("Expected a velocity");
+  const velocities = notes.map((note) => {
+    const v = sharedVelocity ?? note.velocity;
+    if (v === undefined) throw Error("Expected a velocity");
+    return v * accent;
+  });
   for (const event of strike.triggers)
     yield {
       at: event.at,
       pitches: notes.map((n) => n.note),
       velocity: level * accent,
+      ...(velocities.some((v) => v !== level * accent) ? { velocities } : {}),
       gateTicks: scalar(gateTicks),
     };
 }

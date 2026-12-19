@@ -35,6 +35,13 @@ and at most 1, default 0.76. Optional gate `:` is greater than zero and at
 most 64 cells, default 1.4. A gate can reach beyond the cell that started it.
 A ringing tail does not fill a rest for the purposes of a mask.
 
+Within a chord, a pitch can specify its own velocity. In
+`(D4 F4@0.4 A4 C5)@0.7:6`, F4 plays at 0.4, the other three pitches play
+at 0.7, and all four share the same gate. Accents scale each velocity.
+Transposition preserves the written order, including when voices cross.
+A stack retains the louder shared velocity and explicit per-pitch velocities.
+For a shared pitch with two explicit velocities, the first input wins.
+
 ## Borrowing
 
 A bare name follows the source cycle. A derived phrase reads the audible

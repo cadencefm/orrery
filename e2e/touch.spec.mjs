@@ -28,14 +28,14 @@ test("a held center offers moons and a held note offers velocity and erase actio
   await expect(button("Slice")).toBeVisible();
   await button("Close").tap();
   await touch("Start", [195, 351]);
-  await expect(page.locator("#hints")).toContainText("Lift for note");
+  await expect(page.locator("#closeup [data-pitch]")).toHaveText("D4");
   await touch("End");
   await button("Softer").tap();
   await button("Erase").tap();
   await page.locator("#source-button").tap();
   await expect(page.locator("#phrase")).toHaveValue(/^seed = \[\. A4/);
   await button("Undo").tap();
-  await expect(page.locator("#phrase")).toHaveValue(/^seed = \[D4@0.7 A4/);
+  await expect(page.locator("#phrase")).toHaveValue(/^seed = \[D4@0.7559 A4/);
   await button("Undo").tap();
   await expect(page.locator("#phrase")).toHaveValue(/^seed = \[D4 A4/);
 });
@@ -143,4 +143,46 @@ test("an open wheel leaves the next pitch drag available to the same finger", as
   await expect(page.locator("#undo")).toBeEnabled();
   await page.locator("#source-button").tap();
   await expect(page.locator("#phrase")).not.toHaveValue(/^seed = \[D4 /);
+});
+
+test("tablet can cancel an orbit hold and tune a grid voice from the centered note while playing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.locator("#play").tap();
+  const touch = await fingers(page);
+  await touch("Start", [512, 293]);
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await touch("Move", [512, 270]);
+  await expect(detail.locator("[data-pitch]")).toHaveText("F♯4");
+  await touch("Cancel");
+  await expect(detail).toBeHidden();
+  await expect(page.locator("#undo")).toBeDisabled();
+  await touch("Start", [445, 393], [575, 393]);
+  await touch("Move", [345, 393], [675, 393]);
+  await touch("End");
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  await touch("Start", [261, 462]);
+  await expect(detail).toBeVisible();
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await touch("End");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await detail.getByRole("button", { name: "Curl", exact: true }).tap();
+  await expect(sky).toHaveAttribute("data-shape", "orbit");
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await expect(page.locator("#undo")).toBeDisabled();
+  const b = await detail.locator("[data-pad]").boundingBox(),
+    x = b.x + b.width / 2,
+    y = b.y + b.height / 2;
+  await touch("Start", [x, y]);
+  await touch("Move", [x, y - 23]);
+  await touch("End");
+  await expect(detail.locator("[data-reading]")).toContainText("dominant seventh");
+  await page.locator("#source-button").tap();
+  await expect(page.locator("#phrase")).toHaveValue(/D4 F#4 A4 C5/);
+  await expect(page.locator("#pos")).not.toHaveText("01.1");
 });

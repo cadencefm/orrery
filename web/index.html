@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="orbit.css">
     <link rel="stylesheet" href="source.css">
     <link rel="stylesheet" href="touch.css">
+    <link rel="stylesheet" href="closeup.css">
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -21,6 +22,37 @@
       tabindex="0"
       aria-label="Orrery. Click a circle to explore. Space plays, Enter cues the selected section. Escape returns."
     ></canvas>
+    <div id="closeup" hidden>
+      <div data-field>
+        <button type="button" data-pad aria-label="Drag pitch and velocity, tap to hear">
+          <span data-pitch></span>
+          <small data-velocity></small>
+        </button>
+        <button type="button" data-nudge="-1" aria-label="Softer">−</button>
+        <button type="button" data-nudge="1" aria-label="Louder">+</button>
+        <div data-tones></div>
+        <button type="button" data-close aria-label="Close note detail"><span data-back></span></button>
+        <div data-moon>
+          <div data-chart></div>
+          <button type="button" data-reading></button>
+          <div data-bass></div>
+        </div>
+        <div data-locator>
+          <button type="button" data-prev aria-label="Previous event">‹</button>
+          <span data-step></span>
+          <button type="button" data-next aria-label="Next event">›</button>
+        </div>
+        <button type="button" data-fold aria-keyshortcuts="U">
+          <i aria-hidden="true"></i>
+          <span data-shape></span>
+        </button>
+        <button type="button" data-add><i aria-hidden="true">+</i>Add voice</button>
+        <button type="button" data-erase>
+          <i aria-hidden="true">−</i>
+          <span data-remove></span>
+        </button>
+      </div>
+    </div>
     <header>
       <div class="identity">
         <svg
@@ -69,6 +101,7 @@
     <div id="orbit-menu" hidden></div>
     <div class="branch" id="left"></div>
     <div class="branch" id="right"></div>
+    <button type="button" id="solo" hidden></button>
     <div id="crumb"></div>
     <section id="source-panel" hidden aria-label="Musical source">
       <div id="source-title">

@@ -1,6 +1,8 @@
 type Point = { x: number; y: number };
 type Surface = {
   ready(): boolean;
+  onNote(e: PointerEvent): boolean;
+  inspect(e: PointerEvent): void;
   hub(e: PointerEvent): boolean;
   openWheel(): boolean;
   steer(p: Point): void;
@@ -53,7 +55,7 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
     mode = contacts.size ? "drain" : "idle";
   }
   function begin(e: PointerEvent) {
-    if (e.pointerType !== "touch" && !host.hub(e)) {
+    if (e.pointerType !== "touch" && !host.hub(e) && !host.onNote(e)) {
       if (!contacts.size && mouse === undefined) {
         mouse = e.pointerId;
         canvas.setPointerCapture(e.pointerId);
@@ -78,6 +80,11 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
         if (mode === "center") {
           mode = host.ready() && host.openWheel() ? "steer" : "drain";
         } else if (mode === "pending") {
+          if (host.ready() && host.onNote(e)) {
+            mode = "drag";
+            host.inspect(e);
+            return;
+          }
           mode = "hold";
           host.hint(e);
         }

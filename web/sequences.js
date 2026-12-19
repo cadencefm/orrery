@@ -118,5 +118,24 @@ export function interval(model, id) {
     const i = children.findIndex((_, i) => t < edge(i + 1));
     return i < 0 ? length - 1 : i;
   }
-  return { length, unit, edge, index };
+  function range({ start, count }, amount) {
+    const shift = part ? ((amount - 1) * 0.5) / length : 0;
+    return [edge(start) + shift, edge(start + count) + shift];
+  }
+  function handles(input, amount) {
+    if (!part || !input || input.mode === "link" || input.count > length) return null;
+    if (amount !== 0 && (amount !== 1 || input.start + input.count > length)) return null;
+    return range(input, amount);
+  }
+  // Orbit sectors straddle each onset. Straightened cells start at their onset.
+  function at(t, amount) {
+    if (!part || amount) return index(t);
+    const k = Math.round(t * length);
+    return ((k % length) + length) % length;
+  }
+  function sweep(anchor, origin, turn) {
+    if (!part) return index(origin + turn) - anchor;
+    return Math.round((origin + turn) * length) - Math.round(origin * length);
+  }
+  return { length, unit, edge, index, range, handles, at, sweep };
 }
