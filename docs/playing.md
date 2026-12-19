@@ -18,13 +18,38 @@ above the notes and the two sends below. On a wide screen they sit to the sides.
   the center without aiming, then tap a moon.
 - **Tap a step** to hear its note or add one in a rest. Drag toward the rim
   to raise pitch, or toward the center to lower it. On the grid, drag vertically.
-- **Hold a step** until the hint changes. Lift for the note wheel. Change pitch
-  by a semitone, play louder or softer, erase, or restore inheritance.
-- **Hold and sweep** across steps, bars or visits to select them. Lift and use
-  **Actions → Pull out**, or keep dragging into open sky.
-- **Spread two fingers** to unroll. Pinch together to curl. Twist two fingers
-  on a part orbit to rotate the phrase one step at a time. **Undo** reverses
-  a whole gesture.
+- **Hold a pitched dot** to magnify that voice. Slide up or down to tune it
+  and left or right to play it softer or louder. Lift to keep the change.
+  Hold a drum hit to focus its velocity. Holding the space beside a pitch
+  opens the step wheel.
+- **Hold a silent step** to focus it without adding a note. A quick tap
+  still writes immediately. Use **Actions → Slice** to start a selection
+  on a silent step. On sections and the score, hold and sweep across bars
+  or visits. Lift and use **Actions → Pull out**, or keep dragging into open sky.
+- **Spread two fingers around a note or drum hit** to bring it into focus.
+  The dot nearest the midpoint gets focus. Pinch together to return to the phrase.
+  Try it around the third of a chord.
+- **Twist counterclockwise** to unroll any phrase and clockwise to curl it.
+  This works in step focus too. The view follows your fingers and settles
+  when you lift. To shift the music in time, use **More → Shift +1** or **Shift −1**.
+- **On sections and the score**, twist to curl or unroll. Spread over a
+  section or part to enter it. Pinch to move up a level.
+
+## Travel through a score
+
+Open **File → Afterglow** and hold F4 in the first chord. Bring two fingers
+together to pull back through Voicings and Turning to the score. Keep both
+fingers down and spread them to retrace the same path to F4. Lift at any
+level to stay there.
+
+Starting on the score, spread over a segment to open its section. Keep
+spreading to reach a part, then a step. A passage or a group of parts
+adds another level. Zoom follows where a part plays, including
+when its notes come from somewhere else. Playback keeps its place.
+
+On a keyboard, point at the destination and press **+** or **=** to move
+inward. Press **−** to move out. At the center of a score, the default
+is the playing section. Within a section, the last visited part is preferred.
 - **Hold a nearby part** and lift to play from it, pin it or change its size.
   Hold a section to cue it. Tap **Actions** to open the same choices
   on the grid. The arrows below the music lead to more choices.
@@ -47,6 +72,27 @@ Hold the center of a ring, right-click open sky or press **Q** to see what you c
 do here. Use a moon’s key or the arrows and Enter. **Esc** goes up one level.
 You can still grab a note or use the transport while the moons are visible.
 **Q** closes the wheel. Use **[** and **]** to page through long lists.
+
+## Shape a groove
+
+Choose **File → Pocket** and press **Space**. The hi-hat plays a 16-step
+pattern over a kick, clap and a 12-step woodblock phrase. Hold the first
+hi-hat dot or point to it and press **V**.
+
+- Drag the hit up for a stronger attack or down for a softer one. The height
+  of each stem shows velocity. The other hits stay put as you edit.
+- Tap or drag the right moon from *pp* to *ff*. The dial and the gold rim
+  show the same velocity, from 1 to 127. **↑** and **↓** adjust by one,
+  or by eight with **Shift**. A sweep is one undo.
+- Scroll in open sky or use **[** and **]** to visit each step. On a rest,
+  tap the hollow hit or turn the dial to place one. **Enter** or a key from
+  **A–K** plays the current hit or fills a rest. **Erase** leaves a rest.
+- Try **U** to straighten the phrase, then pinch out to the section and
+  spread over the clap. The same controls work on all four rhythm parts.
+
+Velocity edits keep a hit's tuning and duration. If a step contains several
+simultaneous hits, its stem shows the strongest attack and the others change
+in proportion. An edit to a borrowed step stays local to its part.
 
 ## Play an instrument you can edit
 
@@ -97,6 +143,56 @@ that definition. Undo and redo work across text and gesture edits. Save JSON
 to keep a copy of your changes to an example.
 
 See [phrase notation](spec/phrases.md) for the writing conventions.
+
+## Hear one voice move
+
+Choose **File → Afterglow** and start playback. At twelve o’clock, hold the
+second dot from the inside, F4. Slide up one rung to F♯4. Listen for the
+change from D minor seventh to D dominant seventh. Try easing the third back
+by sliding left. A quick drag before the close-up opens moves the whole chord.
+
+From the orbit, the held step turns to twelve o’clock and the pitch lines
+curve away on either side. From the grid, they stay straight. Press **U**
+or tap **Unroll** or **Curl** to change the shape around the same note.
+The left moon keeps showing the phrase and its playhead. On a trackpad,
+try pinching over a note. If the browser doesn't send rotation, use **U**.
+
+Drag the gold note vertically for pitch and horizontally for velocity.
+Its rim shows the strength of the attack. Tap another note in the stack
+to bring that voice to the center.
+
+Scroll over empty sky to spin through the phrase. Down or right goes forward,
+up or left goes back. The distance you scroll determines how far you travel,
+including the momentum your device supplies. Once you start in open sky,
+keep scrolling even when a note passes under the pointer. Pause before
+starting a new scroll. **[** and **]** or the arrows beside the step number
+move one step at a time. All three wrap at the seam.
+
+A hollow center marks a step without an attack. Earlier notes may still be
+ringing. Use **↑** and **↓** to choose a pitch, then tap the center or press
+**Enter** to place it. You can also drag out a pitch and velocity, play a key
+from **A–K**, or tap the interval moon. Erasing the last voice leaves the step
+in focus. Moving through empty steps alone never writes into the phrase.
+
+The right moon turns an octave into twelve positions. Its top marks the root.
+The small ring marks the bass. Tap a lit degree to select it, or tap a dim
+degree to add it. Try adding the minor third to E5 at step 23 to hear E5
+and G5 together. **Add voice** suggests a free pitch. **Remove voice** takes
+out the selected pitch. With a single pitch, **Erase** leaves a rest.
+
+Compare step 1 with step 9. The same four degrees make the same shape,
+but F4 is now in the bass. Tap a chord name with ↻ to try another reading,
+such as F major sixth. This changes only the labels and diagram. When there
+is no matching chord, the degrees show intervals above the bass.
+
+Point at a note and press **V**, or use **←** and **→** to choose a step
+before pressing **V**. In detail, **Tab** cycles through voices, **↑** and
+**↓** move by semitones, and **←** and **→** adjust velocity by one.
+Hold **Shift** for octaves or larger velocity changes. **Enter** auditions
+the event. **Esc** cancels a drag. Tap the left moon or press **Esc** when
+at rest to return to the original orbit or grid. Each drag is one undo.
+Use the same gestures in the unrolled grid. An edit on a borrowed chord
+makes the whole step local. Inherit the step again to follow its source.
 
 ## Shape a phrase
 
@@ -162,7 +258,9 @@ their boundaries.
 | Lower right | Sound, level, mute, solo and audition. The wave is a symbol. The arc shows the part level. |
 
 **Space** plays or pauses. **Enter** cues the pointed section or your current one.
-**L** loops the current passage or section. Shift-click a satellite to cue its
+**L** loops the current passage or section. The loop and any solo stay in place
+as you explore. Press **L** again to release the loop or tap the solo name to
+hear the ensemble. Cue outside the loop to leave it. Shift-click a satellite to cue its
 section. Drag a satellite to place it and scroll to resize it. **Esc** steps back.
 Undo with **Cmd/Ctrl + Z**, redo with **Cmd/Ctrl + Shift + Z**.
 

@@ -336,3 +336,15 @@ body.pulling .branch {
 .branch .info {
   white-space: nowrap;
 }
+#solo {
+  position: fixed;
+  left: 12px;
+  bottom: 50px;
+  max-width: min(38vw, 230px);
+  color: var(--gold);
+  background: #152438;
+  z-index: 2;
+}
+#solo[hidden] {
+  display: none;
+}

@@ -124,3 +124,20 @@ test("Playing across an extracted child keeps tails, timing and stereo samples i
     assert.deepEqual(channels[0], channels[1]);
   }
 });
+
+test("the drawn one-step range, drag and trim handles share boundaries on both projections", () => {
+  const m = compile(song());
+  const axis = interval(m, m.table.keys().next().value);
+  const n = axis.length;
+  for (const amount of [0, 1]) {
+    for (let i = 0; i < n; i++) {
+      const spec = { mode: "slice", start: i, count: 1 };
+      const [lo, hi] = axis.range(spec, amount);
+      assert.deepEqual(axis.handles(spec, amount), [lo, hi]);
+      for (const p of [0.01, 0.51, 0.99]) assert.equal(axis.at(lo + (hi - lo) * p, amount), i);
+    }
+  }
+  assert.equal(axis.sweep(0, 0.48 / n, 0.1 / n), 1);
+  assert.equal(axis.sweep(0, 0, -0.6 / n), -1);
+  assert.equal(axis.handles({ mode: "slice", start: n - 1, count: 2 }, 1), null);
+});

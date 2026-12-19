@@ -1,0 +1,255 @@
+/* Interactive targets share the sky's projected note positions. */
+body:has(#closeup:not([hidden])) .branch {
+  visibility: hidden;
+}
+#closeup {
+  position: absolute;
+  inset: 0 0 auto;
+  color: var(--gold);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  font: 13px var(--mono);
+  --mint: #95dece;
+}
+#closeup [data-field] {
+  position: absolute;
+  inset: 0;
+}
+#closeup [data-field] > *:not([data-tones]),
+#closeup [data-index] {
+  position: absolute;
+  translate: -50% -50%;
+}
+#closeup button {
+  padding: 0;
+  min-height: 40px;
+  min-width: 40px;
+  touch-action: none;
+}
+#closeup [data-tones] {
+  display: contents;
+}
+#closeup [data-pad] {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #483b33, #1a2030 78%);
+  border: 1px solid #ffda9b7d;
+  color: #ffdfa8;
+  gap: 2px;
+  flex-direction: column;
+  font:
+    600 21px "Avenir Next",
+    system-ui,
+    sans-serif;
+  cursor: move;
+  box-shadow: 0 0 30px #efbb6752;
+}
+#closeup [data-pad]:before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: conic-gradient(#ffdb9e var(--level), #b09c872e 0);
+  mask: radial-gradient(closest-side, transparent 92%, black 94%);
+}
+#closeup [data-velocity] {
+  font: 11px var(--mono);
+  color: #e3c394;
+}
+#closeup [data-nudge] {
+  font: 17px var(--mono);
+  color: var(--gold);
+  background: radial-gradient(closest-side, #252535 58%, #efcb9559 60%, transparent 68%);
+  border-radius: 50%;
+}
+#closeup [data-index] {
+  width: 40px;
+  height: 40px;
+  font-size: 12px;
+  border-radius: 50%;
+  color: #decdff;
+  background: #1f223a;
+  border: 1px solid #c4b4fa8a;
+  box-shadow: 0 0 16px #a993e52b;
+}
+#closeup [data-index] small {
+  position: absolute;
+  right: calc(100% + 9px);
+  font-size: 12px;
+  color: var(--mint);
+}
+#closeup [data-moon] {
+  text-align: center;
+}
+#closeup [data-chart] {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+#closeup svg {
+  width: 100%;
+  height: 100%;
+  font: 13px var(--mono);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+#closeup [data-reading],
+#closeup [data-back],
+#closeup [data-bass] {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  top: 100%;
+  white-space: nowrap;
+}
+#closeup [data-reading],
+#closeup [data-back] {
+  font:
+    600 16px "Avenir Next",
+    system-ui,
+    sans-serif;
+  color: var(--mint);
+  min-height: 33px;
+  padding-inline: 8px;
+  opacity: 1;
+}
+#closeup [data-bass] {
+  top: calc(100% + 34px);
+  font-size: 12px;
+  color: #9cafc7;
+}
+#closeup [data-close] {
+  border-radius: 50%;
+}
+#closeup [data-back] {
+  top: calc(100% + 12px);
+  color: #d0c4ff;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#closeup [data-locator] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#closeup [data-locator] button {
+  font-size: 21px;
+}
+#closeup [data-step] {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#closeup :is([data-add], [data-fold], [data-erase]) {
+  flex-direction: column;
+  font:
+    12px "Avenir Next",
+    system-ui,
+    sans-serif;
+  color: var(--mint);
+  gap: 6px;
+  white-space: nowrap;
+}
+#closeup [data-erase] {
+  color: #eba798;
+}
+#closeup i {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  background: #0d1a2a;
+  font: 21px var(--mono);
+}
+#closeup :is([data-add], [data-fold], [data-erase], [data-close]):hover {
+  background: transparent;
+}
+@media (max-width: 680px) {
+  #closeup [data-reading],
+  #closeup [data-back] {
+    font-size: 13px;
+  }
+  #closeup [data-bass] {
+    font-size: 10px;
+    top: calc(100% + 30px);
+  }
+  #closeup [data-chart] svg {
+    font-size: 16px;
+  }
+  #closeup [data-back] {
+    max-width: 140px;
+  }
+}
+#closeup button:enabled:hover {
+  color: #fff;
+  filter: brightness(1.3);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #closeup {
+    transition:
+      opacity 0.15s,
+      display 0.15s allow-discrete;
+  }
+  #closeup[hidden] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #closeup[hidden] button {
+    pointer-events: none;
+  }
+}
+
+#closeup [data-fold] {
+  color: #cab6f5;
+}
+#closeup [data-fold] i {
+  font-family: system-ui, sans-serif;
+}
+
+#closeup.rhythm [data-pad] {
+  cursor: ns-resize;
+}
+#closeup.rhythm [data-pitch] {
+  font-size: clamp(11px, 1.55vw, 15px);
+  letter-spacing: -0.02em;
+}
+#closeup.rhythm [data-chart] {
+  touch-action: none;
+  cursor: grab;
+}
+#closeup.rhythm [data-chart]:active {
+  cursor: grabbing;
+}
+#closeup.rhythm [data-chart] svg {
+  pointer-events: none;
+  font-size: 14px;
+}
+
+#closeup.rest [data-pad] {
+  background: #0d1829bf;
+  border: 1.5px dashed #f5cf98c9;
+  box-shadow: 0 0 18px #efbb671a;
+  cursor: crosshair;
+}
+#closeup.rest [data-pad]::before,
+#closeup.rest [data-nudge],
+#closeup.rest [data-erase] {
+  display: none;
+}
+#closeup.rest [data-pad]:hover {
+  background: #332d2a;
+  box-shadow: 0 0 26px #efbb6744;
+}
+
+#closeup.long-name [data-pitch] {
+  font-size: 11px;
+}
+#closeup.rhythm [data-chart]:focus-visible {
+  outline: 1px solid var(--mint);
+  border-radius: 50%;
+}

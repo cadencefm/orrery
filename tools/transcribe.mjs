@@ -34,7 +34,11 @@ function compare(song, score) {
       continue;
     }
     live.delete(key);
-    if (velocity !== hit.velocity || JSON.stringify(hit.notes) !== JSON.stringify(pitches)) changed++;
+    if (
+      JSON.stringify(hit.notes) !== JSON.stringify(pitches) ||
+      pitches.some((_, i) => (attack.velocities?.[i] ?? velocity) !== (hit.velocities?.[i] ?? hit.velocity))
+    )
+      changed++;
     const delta = Math.abs(gateTicks - hit.len * barTicks);
     if (delta > 1e-8) {
       rounded++;

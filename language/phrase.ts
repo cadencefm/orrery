@@ -1,8 +1,8 @@
 // Source positions use UTF-16 offsets, the same coordinates as text selections.
 export type Range = { start: number; end: number };
 export type Token = Range & { text: string };
-export type Hit = { notes: number[]; velocity: number; len: number };
-export type Cell = Range & { value: Hit | null };
+export type Hit = { notes: number[]; velocities?: (number | null)[]; velocity: number; len: number };
+export type Cell = Range & { value: Hit | null; tones?: { pitch: Token; end: number }[] };
 export type Binary = "mask" | "prefer" | "stack" | "chain";
 export type Stage =
   | { op: "cut"; offset: Token; count: Token }
@@ -81,17 +81,26 @@ export function parseBinding(text: string): Binding {
     const chord = peek() === "(";
     if (chord) take();
     const notes: number[] = [];
+    const velocities: (number | null)[] = [];
+    const tones = [];
     do {
       const t = take(),
         n = pitch(t.text);
       if (!(n >= 0 && n <= 127)) fail("Expected a pitch like D4 or a dot for a rest", t.start);
       notes.push(n);
+      velocities.push(chord && peek() === "@" ? parameter("@", 0, 1) : null);
+      tones.push({ pitch: t, end: end() });
       if (notes.length > 8) fail("At most eight pitches in a chord");
     } while (chord && peek() !== ")");
     if (chord) need(")");
     const velocity = parameter("@", 0.76, 1),
       len = parameter(":", 1.4, 64);
-    return { start, end: end(), value: { notes, velocity, len } };
+    return {
+      start,
+      end: end(),
+      tones,
+      value: { notes, velocity, len, ...(velocities.some((v) => v !== null) ? { velocities } : {}) },
+    };
   }
   function phrase(): Binding["base"] {
     if (peek() !== "[") return { kind: "use", token: name() };
@@ -143,9 +152,9 @@ export function parseBinding(text: string): Binding {
 }
 export function printCell(hit: Hit | null) {
   if (!hit) return ".";
-  const notes = hit.notes.map(spelling);
+  const notes = hit.notes.map((n, i) => spelling(n) + (hit.velocities?.[i] ? "@" + hit.velocities[i] : ""));
   return (
-    (notes.length === 1 ? notes[0] : "(" + notes.join(" ") + ")") +
+    (notes.length === 1 && !hit.velocities ? notes[0] : "(" + notes.join(" ") + ")") +
     (hit.velocity === 0.76 ? "" : "@" + hit.velocity) +
     (hit.len === 1.4 ? "" : ":" + hit.len)
   );

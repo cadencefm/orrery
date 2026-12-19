@@ -9,6 +9,7 @@ import {
   draw,
   drawBranch,
   drawMoon,
+  focusPhrase,
   gold,
   hues,
   mid,
@@ -23,10 +24,15 @@ import {
 import { player } from "./audio.js";
 import { clamp, dist, mix } from "./bend.js";
 import { descend, neighborhood, pathTo } from "./branches.js";
+import { closeup } from "./compiled/closeup.js";
 import { bindDerived, definition, editBinding, projectFile, readProject } from "./compiled/document.js";
 import { sourceLens } from "./compiled/lens.js";
+import { zoomPath } from "./compiled/navigation.js";
+import { radiusVelocity, setStrength, strength, velocityUnits } from "./compiled/rhythm.js";
+import { Session } from "./compiled/session.js";
 import { changeControl, controlTip, paintSignals, satellites, verticalLayout } from "./compiled/signals.js";
 import { pointers } from "./compiled/touch.js";
+import { tune } from "./compiled/voicing.js";
 import { confluence } from "./confluence.js";
 import {
   blank,
@@ -34,6 +40,7 @@ import {
   cut,
   derive,
   detach,
+  drumHit,
   drums,
   duplicate,
   editSlot,
@@ -72,25 +79,37 @@ const [seed, lumen] = await Promise.all(
   ["Crossings", "Lumen"].map(async (name) => readProject(await (await fetch("./" + name + ".json")).json())),
 );
 const study = args.has("trace") || args.has("deep");
-const example = args.has("lumen")
-  ? structuredClone(lumen)
-  : args.has("crossings")
-    ? structuredClone(seed)
-    : args.has("tidelines")
-      ? tidelines()
-      : args.has("blank")
-        ? null
-        : confluence(seed);
+async function exampleFile(name) {
+  return readProject(await (await fetch("./" + name + ".json")).json());
+}
+const example = args.has("rhythm")
+  ? await exampleFile("Pocket")
+  : args.has("voicing")
+    ? await exampleFile("Voicings")
+    : args.has("lumen")
+      ? structuredClone(lumen)
+      : args.has("crossings")
+        ? structuredClone(seed)
+        : args.has("tidelines")
+          ? tidelines()
+          : args.has("blank")
+            ? null
+            : confluence(seed);
 let arranged = args.has("all"),
   cells = [];
 const store = "open-score.orrery.sketch";
+let session = new Session(!example);
+let storageWarning = "";
 function open() {
   if (example) return example;
   try {
-    const d = readProject(JSON.parse(localStorage.getItem(store)));
+    const saved = localStorage.getItem(store);
+    if (!saved) return blank();
+    const d = readProject(JSON.parse(saved));
     compile(d);
     return d;
   } catch {
+    storageWarning = "Cannot recover this sketch · Save a JSON copy";
     return blank();
   }
 }
@@ -102,9 +121,15 @@ let paths = emptyPath(),
   locked = false;
 let data = open(),
   model = compile(data),
-  view = args.has("deep") ? "p50" : study ? "p8" : args.has("crossings") || args.has("lumen") ? "p2" : "root",
+  view = args.has("deep")
+    ? "p50"
+    : study
+      ? "p8"
+      : args.has("crossings") || args.has("lumen") || args.has("voicing") || args.has("rhythm")
+        ? "p2"
+        : "root",
   pos = model.table.get(view)?.start ?? 0,
-  loop = false,
+  loop = null,
   solo = null;
 let W,
   H,
@@ -125,9 +150,7 @@ let tracing = study,
 let toast = "",
   timer,
   previewTimer;
-const past = [],
-  future = [],
-  stack = [],
+const stack = [],
   base = {},
   pins = [],
   places = {},
@@ -151,8 +174,8 @@ const exists = (id) => id === "root" || !!home(data, id) || !!data.groups?.some(
 const title = (id) => model.table.get(id)?.n.name ?? model.spans.get(id)?.name ?? data.name;
 const range = () => selection ?? { start: 0, count: item().length };
 function bounds() {
-  const s = scope();
-  return loop && s ? { start: s.start, end: s.end } : null;
+  const s = loop && model.spans.get(loop);
+  return s ? { start: s.start, end: s.end } : null;
 }
 function publish() {
   audio.publish(
@@ -164,29 +187,27 @@ function publish() {
   wake();
 }
 function storeNow() {
-  if (example) return;
+  if (!session.sketch || storageWarning) return;
   try {
     localStorage.setItem(store, JSON.stringify(projectFile(data)));
   } catch {
-    say("Autosave unavailable · download a project copy");
+    storageWarning = "Autosave unavailable · Save a JSON copy";
   }
 }
 function update() {
   if (!exists(view)) {
     view = "root";
-    loop = false;
     tracing = false;
   }
   if (!exists(solo)) solo = null;
   if (!exists(previousPart)) previousPart = null;
   for (let i = pins.length - 1; i >= 0; i--) if (!exists(pins[i])) pins.splice(i, 1);
   model = compile(data);
+  if (loop && !model.spans.has(loop)) loop = null;
   publish();
 }
-function record(previous, focus = view) {
-  past.push({ data: previous, focus });
-  if (past.length > 120) past.shift();
-  future.length = 0;
+function record(previous, focus = view, continuing = false) {
+  session.record(previous, focus, continuing);
   storeNow();
   sync();
 }
@@ -207,19 +228,18 @@ function edit(fn) {
     return false;
   }
 }
-function undo(a, b) {
+function undo(redo = false) {
+  const entry = session.travel(data, view, redo);
+  if (!entry) return;
   arranged = false;
-  if (!a.length) return;
   source.reset();
-  b.push({ data, focus: view });
-  const entry = a.pop();
   data = entry.data;
   view = entry.focus;
   tracing = false;
   clear();
   update();
-  sync();
   storeNow();
+  sync();
 }
 function play() {
   if (audio.playing) audio.stop();
@@ -227,14 +247,18 @@ function play() {
   else say("Start a part to play");
   wake();
 }
-function cue(id = view) {
-  const s = scope(id);
-  if (loop && s?.id !== scope()?.id) {
-    loop = false;
-    publish();
+function cueBar(bar) {
+  const range = bounds();
+  if (range && (bar < range.start || bar >= range.end)) {
+    loop = null;
+    audio.setLoop(null);
+    sync();
   }
-  audio.play(s?.start ?? 0);
+  audio.play(bar);
   wake();
+}
+function cue(id = view) {
+  cueBar(scope(id)?.start ?? 0);
 }
 function listen(hit, id = view) {
   if (hit) audio.single({ ...hit, i: id, step: cursor, len: hit.len / 16 });
@@ -257,6 +281,8 @@ function say(s) {
   hints();
 }
 function clear() {
+  detail.close();
+  lens = null;
   selection = orbit = choice = drag = hover = transition = travel = null;
   cursor = 0;
   paths = emptyPath();
@@ -294,19 +320,23 @@ function go(id, back = false) {
   if (back) {
     locked = back.locked;
     tracing = back.tracing;
-    paths = back.paths;
+    paths = structuredClone(back.paths);
     held = back.held;
     cursor = back.cursor;
-    trail = back.trail;
+    trail = [...back.trail];
   }
-  if (view === "root") loop = false;
-  if (solo) solo = item()?.n.id ?? null;
-  if (loop && scope() && (pos < scope().start || pos >= scope().end)) audio.seek(scope().start);
-  publish();
   if (!matchMedia("(prefers-reduced-motion:reduce)").matches && old.length) {
     transition = { old, start: performance.now(), navigate: true };
   }
   sync();
+  // A second zoom can arrive before the next animation frame. Hit-test
+  // against the destination's lanes as soon as its breadcrumb changes.
+  refreshGeometry();
+}
+function refreshGeometry() {
+  nodes = layout();
+  geo = dial(nodes[0]);
+  controls = [];
 }
 function up() {
   if (arranged && !drag) {
@@ -546,13 +576,14 @@ function paint(t) {
     return;
   }
   if (travel) {
-    const k = clamp((t - travel.start) / 650);
+    const k = clamp((t - travel.start) / (travel.duration ?? 650));
     bends[view] = mix(travel.from, travel.to, k * k * (3 - 2 * k));
     if (k === 1) travel = null;
   }
   nodes = layout();
+  if (approach) approachLevel(approach, nodes, moons);
   if (transition) {
-    let k = clamp((t - transition.start) / 480);
+    let k = transition.manual ?? clamp((t - transition.start) / (transition.duration ?? 480));
     k = k * k * (3 - 2 * k);
     for (const n of nodes) {
       const from = transition.old.find((o) => o.id === n.id) ?? transition.anchor ?? transition.old[0];
@@ -574,13 +605,24 @@ function paint(t) {
     if (k === 1) transition = null;
   }
   const main = nodes[0];
+  const zoom = focusMotion(t, main);
   geo = dial(main);
-  const format = travel ? "folding" : main.bend === 1 ? "grid" : "orbit";
+  const format = zoom
+    ? "detail"
+    : travel || (main.bend > 0 && main.bend < 1)
+      ? "folding"
+      : main.bend === 1
+        ? "grid"
+        : "orbit";
+  const shape = zoom ? (zoom.curve === 1 ? "orbit" : zoom.curve === 0 ? "grid" : "bending") : format;
+  if (sky.dataset.shape !== shape) sky.dataset.shape = shape;
   if (sky.dataset.format !== format) {
     sky.dataset.format = format;
     sky.setAttribute(
       "aria-label",
-      "Orrery " + format + ". Space plays, Enter cues the selected section. Escape returns.",
+      zoom
+        ? "Step focus. U switches between orbit and grid. Escape returns."
+        : "Orrery " + format + ". Space plays, Enter cues the selected section. Escape returns.",
     );
   }
   const layerName = sec() && !item() ? descend(roots().right, paths.right).parents.at(-1)?.name : null;
@@ -597,7 +639,8 @@ function paint(t) {
     marks: tracing && item() ? traceStep(model, view, held ?? cursor) : null,
     model,
     data,
-    hover,
+    hover: detail.visible() ? null : hover,
+    member: detail.visible() ? detail.voice() : undefined,
     selection,
     axis: axis(),
     playing: audio.playing,
@@ -606,6 +649,11 @@ function paint(t) {
     cursor,
     base,
   };
+  const fade = zoom?.fade ?? 0;
+  // Keep the incoming orbit readable as its satellites pass behind it.
+  const clearance = (o) => (transition?.navigate ? clamp((dist(main, o) - main.r - o.r + 12) / 52) : 1);
+  ctx.save();
+  ctx.globalAlpha = 1 - fade;
   for (const o of nodes.slice(1)) {
     const primary =
       !tracing ||
@@ -632,8 +680,11 @@ function paint(t) {
     }
   }
   for (const o of nodes.slice(1)) {
+    ctx.save();
+    ctx.globalAlpha *= clearance(o);
     if (o.folder) drawBranch(o, state);
     else draw(o, dial(o), state);
+    ctx.restore();
   }
   const focused = item();
   controls =
@@ -672,13 +723,29 @@ function paint(t) {
       drag?.control?.kind ?? hover?.control?.kind,
     );
   }
-  draw(main, geo, state, true);
-  for (const o of moons) drawMoon(o, state);
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = 1 - (zoom?.blend ?? 0);
+  if (ctx.globalAlpha > 0) draw(main, geo, state, true);
+  ctx.restore();
+  if (zoom?.blend) {
+    ctx.save();
+    ctx.globalAlpha = zoom.blend;
+    const field = focusPhrase(geo, state, W, H, zoom);
+    if (detail.visible()) detail.place(field);
+    ctx.restore();
+  }
+  ctx.save();
+  for (const o of moons) {
+    ctx.globalAlpha = (zoom?.compact ? 1 - fade : 1) * clearance(o);
+    drawMoon(o, state);
+  }
+  ctx.restore();
   if (drag?.type === "pull") {
     if (!orbit) curl(geo, state, drag.p, drag.grab);
     else targetRing(orbit, choice);
   }
-  if (audio.playing || travel || transition) wake();
+  if (audio.playing || travel || (transition && transition.manual === undefined)) wake();
 }
 function button(el, name, fn, cls = "") {
   const b = document.createElement("button");
@@ -741,10 +808,7 @@ const source = sourceLens({
     paths = emptyPath();
     trail = [];
     publish();
-    if (continuing && past.length && !future.length) {
-      storeNow();
-      sync();
-    } else record(previous);
+    record(previous, view, continuing);
   },
 });
 function showDefinition(instrument, range) {
@@ -956,18 +1020,9 @@ function files() {
     title: data.name,
     caption: "Project",
     items: [
-      doOnce("New blank", "n", () => replace(blank()), gold),
+      doOnce("New blank", "n", () => replace(blank(), true), gold),
       doOnce("Open JSON", "o", () => $("load").click()),
-      doOnce(
-        "Save JSON",
-        "s",
-        () =>
-          saveFile(
-            new Blob([JSON.stringify(projectFile(data))], { type: "application/json" }),
-            data.name + ".json",
-          ),
-        mint,
-      ),
+      doOnce("Save JSON", "s", saveProject, mint),
       doOnce("Export WAV", "w", wav, mint),
       doOnce("Tidelines", "t", () => replace(tidelines())),
       doOnce("Confluence", "c", () => replace(confluence(seed))),
@@ -975,10 +1030,27 @@ function files() {
         "Lumen",
         "l",
         () => {
-          replace(structuredClone(lumen));
-          go(lumen.nodes[0].id);
+          replace(structuredClone(lumen), false, lumen.nodes[0].id);
         },
         gold,
+      ),
+      ...[
+        ["Afterglow", "a", "Voicings"],
+        ["Pocket", "p", "Pocket"],
+      ].map(([title, key, file]) =>
+        doOnce(
+          title,
+          key,
+          async () => {
+            try {
+              const song = await exampleFile(file);
+              replace(song, false, song.nodes[0].id);
+            } catch (err) {
+              say(err.message);
+            }
+          },
+          mint,
+        ),
       ),
       doOnce("Crossings", "x", () => replace(structuredClone(seed))),
     ],
@@ -1167,7 +1239,7 @@ function newPart(i) {
     })
   ) {
     go(id);
-    listen(note(drums(i) ? [36, 50, 42, 0, 0, 53][i] : mid(i)));
+    listen(drums(i) ? drumHit(i) : note(mid(i)));
   }
 }
 function changeLength(delta) {
@@ -1195,8 +1267,6 @@ function openPassage() {
   ) {
     clear();
     view = parent;
-    if (view === "root") loop = false;
-    publish();
     sync();
   }
 }
@@ -1211,22 +1281,84 @@ function saveFile(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4500);
 }
-function replace(d) {
-  source.reset();
-  if (source.active()) source.toggle();
-  arranged = false;
-  compile(d);
-  tracing = false;
-  audio.stop();
-  view = "root";
-  loop = false;
-  solo = null;
-  stack.length = 0;
-  pins.length = 0;
-  previousPart = null;
-  clear();
-  edit(() => (data = d));
-  audio.seek(0);
+function saveProject() {
+  saveFile(new Blob([JSON.stringify(projectFile(data))], { type: "application/json" }), data.name + ".json");
+  session.markSaved();
+}
+function replace(d, sketch = false, focus = "root") {
+  const candidate = compile(d);
+  if (source.unfinished()) return say("Finish the source or press Esc before opening another score");
+  if (drag) return;
+  function enter() {
+    source.reset();
+    if (source.active()) source.toggle();
+    arranged = tracing = false;
+    audio.stop();
+    loop = solo = previousPart = just = null;
+    stack.length = pins.length = 0;
+    for (const table of [places, sizes, bends, base]) for (const key of Object.keys(table)) delete table[key];
+    clear();
+    session = new Session(sketch);
+    if (sketch) history.replaceState(null, "", "?blank");
+    storageWarning = "";
+    view = focus;
+    data = d;
+    model = candidate;
+    publish();
+    audio.seek(0);
+    storeNow();
+    sync();
+  }
+  function accept() {
+    if (sketch) {
+      let saved;
+      try {
+        saved = localStorage.getItem(store);
+      } catch {
+        /* storeNow reports a disabled store */
+      }
+      if (saved && (!session.sketch || storageWarning || data.sections.length)) {
+        wheel.push(() => ({
+          title: "Replace saved sketch?",
+          caption: "Browser storage",
+          items: [
+            doOnce("Cancel", "c", () => {}),
+            doOnce(
+              "Save sketch",
+              "s",
+              () => {
+                saveFile(new Blob([saved], { type: "application/json" }), "Sketch.json");
+                enter();
+              },
+              mint,
+              "Download sketch and start again",
+            ),
+            doOnce("Replace", "r", enter, "#efae9d"),
+          ],
+        }));
+        return;
+      }
+    }
+    enter();
+  }
+  if (!session.dirty || (sketch && session.sketch && !storageWarning)) return accept();
+  wheel.push(() => ({
+    title: "Keep edits?",
+    caption: data.name,
+    items: [
+      doOnce("Cancel", "c", () => {}),
+      doOnce(
+        "Save & open",
+        "s",
+        () => {
+          saveProject();
+          accept();
+        },
+        mint,
+      ),
+      doOnce("Open without saving", "o", accept, "#efae9d", "Continue without a JSON copy"),
+    ],
+  }));
 }
 function wav() {
   if (!data.nodes.length) return say("Add a sound first");
@@ -1350,9 +1482,14 @@ function trace() {
 }
 function sync() {
   showSource();
-  $("undo").disabled = !past.length;
-  $("redo").disabled = !future.length;
+  $("undo").disabled = !session.canUndo;
+  $("redo").disabled = !session.canRedo;
   $("loop").setAttribute("aria-pressed", !!loop);
+  $("loop").title = loop ? "Stop looping " + title(loop) : "Loop current section or passage";
+  $("loop").setAttribute("aria-label", loop ? $("loop").title : "Loop section");
+  $("solo").hidden = !solo;
+  $("solo").textContent = solo ? "Solo · " + title(solo) + " ×" : "";
+
   $("bpm").value = data.bpm;
   $("arrange").textContent = arranged ? "Return" : "Arrange";
   $("arrange").disabled = !data.sections.length;
@@ -1388,20 +1525,27 @@ function sync() {
   wake();
 }
 function hints() {
-  let t = example
+  let t = !session.sketch
     ? "Click a sound to start · File saves a JSON copy"
     : "Click a sound to start · Your sketch saves in this browser";
   if (data.sections.length) t = "Click to enter   ·   Shift-click to cue   ·   Tab pins   ·   Space plays";
   if (item()) {
-    t = "Play A–K  ·  Z/X octave  ·  Right-click erase  ·  Shift-drag to borrow  ·  Tab pins";
+    t = drums(item().n.voice)
+      ? "Hold a hit or V to focus · Drag for velocity · Right-click erase · Shift-drag to borrow"
+      : "Play A–K  ·  Z/X octave  ·  Right-click erase  ·  Shift-drag to borrow  ·  Tab pins";
   }
   if (tracing && item()) {
     t = "Inputs on the left · descendants on the right · point at a step to trace · Trace to return";
   }
   if (hover?.preview && hover.step !== undefined && item()) {
     const step = hover.step;
-    if (item().slots[step]) {
-      t = "Step " + (step + 1) + " · Drag to tune · Wheel velocity · Right-click rest · Shift-drag to borrow";
+    if (drums(item().n.voice))
+      t = "Step " + (step + 1) + " · Hold or V to focus · Drag or scroll for velocity · Right-click erase";
+    else if (item().slots[step]) {
+      t =
+        "Step " +
+        (step + 1) +
+        " · Hold a note or V for detail · Drag to tune · Wheel velocity · Shift-drag to borrow";
     }
   }
   if (hover?.edge) t = "Drag this handle to trim " + title(hover.edge.id);
@@ -1478,17 +1622,16 @@ function hints() {
       ? "Drag notes to tune · Turn the gold ring · Drag signals or click for source"
       : "Drag notes to tune · Drag signals or click for source";
   if (touchDevice) {
-    if (drag?.type === "turn") t = "Rotation · " + item().n.phase + " steps";
-    else if (drag?.type === "note") {
+    if (drag?.type === "note") {
       const n = item()?.slots[drag.step];
       if (n)
         t =
           "Step " +
           (drag.step + 1) +
           " · " +
-          n.notes.map(pitchName).join(" ") +
+          (drums(item().n.voice) ? instruments[item().n.voice].name : n.notes.map(pitchName).join(" ")) +
           " · " +
-          Math.round(n.velocity * 127);
+          velocityUnits(n);
     } else if (!drag && !selection && !slicing) {
       t = !data.sections.length
         ? "Tap a sound or begin with a section"
@@ -1497,12 +1640,26 @@ function hints() {
           : tracing
             ? "Tap a step to trace · Tap a circle to follow"
             : item()
-              ? "Hold center for actions · Hold a note to edit"
+              ? drums(item().n.voice)
+                ? "Spread to zoom · Twist to curl or unroll · Hold a hit to edit"
+                : "Spread to zoom · Twist to curl or unroll · Hold a note to edit"
               : "Tap to enter · Hold and sweep to slice";
     }
   }
   if (hover?.hub && touchDevice) t = "Hold the center, slide to an action and lift";
-  $("hints").textContent = toast || t;
+  if (detail.visible() && drums(item().n.voice))
+    t = detail.isRest()
+      ? "Tap to add a hit · Drag up for velocity · Turn the dial to place"
+      : "Drag ↕ velocity · Turn the dial · Scroll or [ ] for steps · Tap to hear";
+  else if (detail.visible())
+    t = touchDevice
+      ? detail.isRest()
+        ? "Tap the hollow note to play · Drag to tune · Pinch to return"
+        : "Drag ↕ pitch · ↔ velocity · Pinch to return · Twist to curl"
+      : detail.isRest()
+        ? "Rest · Click or Enter to place · A–K to play · Scroll or [ ] for steps · Esc returns"
+        : "Drag ↕ pitch · ↔ velocity    ·    U changes shape    ·    Scroll or [ ] for steps    ·    Esc returns";
+  $("hints").textContent = toast || storageWarning || t;
 }
 function hit(p) {
   if (arranged) {
@@ -1548,30 +1705,32 @@ function hit(p) {
   }
   if (!geo || !data.sections.length) return null;
   if (item() && !tracing && !selection && !slicing) {
-    const length = item().length;
+    const { handles } = axis();
     for (const o of nodes.slice(1)) {
       const n = model.table.get(o.id)?.n,
         a = n?.input;
-      if (a?.a !== view || a.mode === "link") continue;
-      if (a.count > length || (geo.amount && a.start + a.count > length)) continue;
-      for (const side of [0, 1]) {
-        const t = (a.start - (geo.amount ? 0 : 0.5) + side * a.count) / length;
+      if (a?.a !== view) continue;
+      const ends = handles(a, geo.amount);
+      if (!ends) continue;
+      for (const [side, t] of ends.entries()) {
         if (dist(p, geo.point(t, 1 + 5 / geo.half)) < 11) return { id: view, edge: n, side, t };
       }
     }
   }
-  if (touchDevice && item() && !selection && !slicing && !tracing) {
+  if (item() && !selection && !slicing && !tracing) {
     const a = item();
-    let best = 15,
+    let best = touchDevice ? 15 : 10,
       near;
     a.slots.forEach((hit, step) => {
       if (!hit) return;
-      const t = step / a.length,
-        z = noteZ(hit, a.n.voice, base[view] ?? mid(a.n.voice));
-      const d = dist(p, geo.point(t, z));
-      if (d < best) {
-        near = { id: view, t, z, step, preview: hit };
-        best = d;
+      const t = step / a.length;
+      for (let member = 0; member < hit.notes.length; member++) {
+        const z = noteZ(hit, a.n.voice, base[view] ?? mid(a.n.voice), member);
+        const d = dist(p, geo.point(t, z));
+        if (d < best) {
+          near = { id: view, t, z, step, member, preview: hit };
+          best = d;
+        }
       }
     });
     if (near) return near;
@@ -1586,9 +1745,7 @@ function hit(p) {
       t,
       z,
       preview: noteAt(z),
-      step: geo.amount
-        ? clamp(Math.floor(u * item().length + 0.2), 0, item().length - 1)
-        : mod(Math.round(t * item().length), item().length),
+      step: axis().at(u, geo.amount),
     };
   }
   if (sec()) {
@@ -1599,13 +1756,16 @@ function hit(p) {
   return { id: scope().children[axis().index(u)]?.id ?? view };
 }
 const point = (e) => ({ x: e.clientX, y: e.clientY });
-function noteAt(z, old) {
+function noteAt(z, old, member = 0) {
   const a = item(),
     i = a.n.voice;
-  if (drums(i)) return note(old?.notes[0] ?? [36, 50, 42, 0, 0, 53][i], clamp((z + 0.79) / 1.65, 0.08, 1), 1);
+  if (drums(i)) {
+    const v = radiusVelocity(z);
+    return old ? setStrength(old, v) : drumHit(i, v);
+  }
   const pitch = clamp(Math.round((base[view] ?? mid(i)) + ((z + 0.86) * 24) / 1.72), 18, 106);
   return old
-    ? { ...old, notes: old.notes.map((k) => clamp(pitch + k - old.notes[0], 12, 112)) }
+    ? { ...old, notes: old.notes.map((k) => clamp(pitch + k - old.notes[member], 12, 112)) }
     : note(pitch);
 }
 function setNote(i, n) {
@@ -1674,7 +1834,6 @@ function extract(where) {
     old.push({ id, ...where, r: 61 });
   }
   if (!matchMedia("(prefers-reduced-motion:reduce)").matches) transition = { old, start: performance.now() };
-  publish();
   sync();
   say(title(id) + "   ·   Click its ring to enter   ·   The timing stays the same");
 }
@@ -1688,7 +1847,16 @@ function contactHit(e) {
 }
 function changeVelocity(step, delta) {
   const h = item().slots[step];
-  if (h) edit(() => editSlot(item(), step, { ...h, velocity: clamp(h.velocity + delta, 0.04, 1) }));
+  if (h)
+    edit(() =>
+      editSlot(
+        item(),
+        step,
+        drums(item().n.voice)
+          ? setStrength(h, strength(h) + delta)
+          : { ...h, velocity: clamp(h.velocity + delta, 0.04, 1) },
+      ),
+    );
 }
 function resizePart(id, factor) {
   const k = view + "/" + id;
@@ -1699,6 +1867,7 @@ function holdContact(e) {
   const h = contactHit(e);
   if (!h || h.hub || h.folder || h.control || selection || slicing) return actions();
   if (h.step !== undefined && item()) {
+    if (drums(item().n.voice)) return actions();
     cursor = h.step;
     showSource();
     wake();
@@ -1758,11 +1927,7 @@ function holdContact(e) {
           "h",
           () => {
             if (h.bar === undefined) return cue(id);
-            if (loop && scope()?.id !== id) {
-              loop = false;
-              publish();
-            }
-            audio.play(h.bar);
+            cueBar(h.bar);
           },
           gold,
         ),
@@ -1775,23 +1940,10 @@ function holdContact(e) {
   }
   actions();
 }
-function turnPart(fraction) {
-  const a = item();
-  if (!a || selection || slicing || arranged || bends[view] || tracing) return;
-  if (!drag) drag = { type: "turn", phase: a.n.phase, prev: structuredClone(data) };
-  if (drag.type !== "turn") return;
-  const phase = mod(drag.phase + Math.round(fraction * a.length), a.length);
-  if (phase !== a.n.phase) {
-    a.n.phase = phase;
-    update();
-    showSource();
-    hints();
-  }
-}
 function pointerDown(e, sweep) {
   if (source.unfinished()) return;
   $("phrase").blur();
-  if (drag || transition || travel) return;
+  if (drag || transition || travel || lens) return;
 
   toast = "";
   const p = point(e),
@@ -1830,12 +1982,7 @@ function pointerDown(e, sweep) {
     if (e.button === 2) return pin(h.id);
     if (shift) {
       if (h.bar === undefined) return cue(h.id);
-      if (loop && (h.bar < scope().start || h.bar >= scope().end)) {
-        loop = false;
-        publish();
-        sync();
-      }
-      audio.play(h.bar);
+      cueBar(h.bar);
       return;
     }
     if (h.id === view) return actions();
@@ -1920,6 +2067,7 @@ function pointerDown(e, sweep) {
     !selection &&
     !slicing &&
     e.button === 0 &&
+    h.member === undefined &&
     a.n.input &&
     a.inherited[h.step] &&
     Object.hasOwn(a.n.notes, mod(h.step - a.n.phase, a.length))
@@ -1949,6 +2097,7 @@ function pointerDown(e, sweep) {
     touch: e.pointerType === "touch",
     prev: structuredClone(data),
     pitch: n.notes[0],
+    member: h.member,
     step: cursor,
   });
   if (!old) setNote(cursor, n);
@@ -1956,6 +2105,7 @@ function pointerDown(e, sweep) {
 }
 function move(p) {
   const d = drag;
+  if (d.type === "detail") return detail.move(p);
   if (d.type === "signal") {
     if (d.changed || dist(p, d.p) > 3) {
       const text = changeControl(d.control, d.knobs, d.patch, d.text, d.p, p);
@@ -2003,15 +2153,15 @@ function move(p) {
       return;
     }
     if (!outside(p, 0)) d.rim = p;
-    const { length, index } = axis();
+    const { length, at, sweep } = axis();
     const t = clamp(geo.invert(p).t);
     if (!geo.amount) {
       d.turn += mod(t - d.last + 0.5, 1) - 0.5;
       d.last = t;
-      const delta = item() ? Math.round(d.turn * length) : index(d.origin + d.turn) - d.anchor;
+      const delta = sweep(d.anchor, d.origin, d.turn);
       selection = cut(d.anchor, delta, length);
     } else {
-      const k = item() ? Math.min(length - 1, Math.floor(t * length + 0.2)) : index(t);
+      const k = at(t, geo.amount);
       selection = cut(d.anchor, k - d.anchor, length);
     }
   } else if (d.type === "pull") {
@@ -2040,8 +2190,10 @@ function move(p) {
     const z = geo.invert(p).z;
     const voice = item().n.voice;
     const adjusted =
-      d.touch && d.old ? noteZ(d.old, voice, base[view] ?? mid(voice)) + z - geo.invert(d.p).z : z;
-    const n = noteAt(adjusted, d.old);
+      (d.touch || d.member !== undefined) && d.old
+        ? noteZ(d.old, voice, base[view] ?? mid(voice), d.member) + z - geo.invert(d.p).z
+        : z;
+    const n = noteAt(adjusted, d.old, d.member);
     if (n.notes[0] !== d.pitch || drums(item().n.voice)) {
       d.changed = true;
       d.pitch = n.notes[0];
@@ -2055,6 +2207,7 @@ function move(p) {
 function pointerMove(e) {
   if (drag) move(point(e));
   else {
+    if (lens) return;
     hover = hit(point(e));
     if (tracing && !locked && hover?.step !== undefined) held = cursor = hover.step;
     sky.style.cursor =
@@ -2076,9 +2229,9 @@ function pointerUp(e) {
   move(point(e));
   const d = drag;
   drag = null;
+  if (d.type === "detail") return detail.finish();
   if (d.type === "node" && !d.moved) go(d.h.id);
   if (d.type === "select") slicing = false;
-  if (d.type === "turn" && item().n.phase !== d.phase) record(d.prev);
   if (d.type === "trim") record(d.prev);
   if (d.type === "signal") {
     if (d.changed) {
@@ -2111,7 +2264,8 @@ function pointerUp(e) {
   sync();
 }
 sky.onwheel = (e) => {
-  if (source.unfinished() || drag) return;
+  if (e.ctrlKey) return;
+  if (source.unfinished() || drag || lens || navigating) return;
   const h = hit(point(e));
   if (!h) return;
   e.preventDefault();
@@ -2120,13 +2274,521 @@ sky.onwheel = (e) => {
     resizePart(h.id, Math.exp(-e.deltaY * 0.001));
     return;
   }
-  if (item() && h.step !== undefined) changeVelocity(h.step, -0.05 * Math.sign(e.deltaY));
+  if (item() && h.step !== undefined) {
+    const value = item().slots[h.step];
+    if (value?.notes.length > 1 && h.member !== undefined && !drums(item().n.voice)) {
+      const next = tune(value, h.member, 0, -6 * Math.sign(e.deltaY));
+      edit(() => editSlot(item(), h.step, next));
+    } else changeVelocity(h.step, -0.05 * Math.sign(e.deltaY));
+  }
 };
 sky.oncontextmenu = (e) => e.preventDefault();
-const cancelPointers = pointers(sky, {
+let beforeDetail;
+let lens;
+const compactFocus = () => W < 700 || H > W * 1.05;
+const easeFocus = (k) => k * k * (3 - 2 * k);
+function focusMotion(t, main) {
+  if (!lens) return;
+  if (
+    lens.id !== view ||
+    !item() ||
+    cursor >= item().length ||
+    selection ||
+    tracing ||
+    travel ||
+    transition
+  ) {
+    lens = null;
+    return;
+  }
+  const opening = detail.visible();
+  const span = matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : main.bend ? 420 : 720;
+  const duration = span * (opening ? 1 - lens.from : lens.from * 0.8);
+  const k = duration ? clamp((t - lens.time) / duration) : 1;
+  const progress = lens.manualZoom ?? mix(lens.from, opening ? 1 : 0, k);
+  lens.progress = progress;
+  if (!opening && k === 1) {
+    if (lens.restoreCursor !== undefined) {
+      cursor = lens.restoreCursor;
+      showSource();
+    }
+    lens = null;
+    return;
+  }
+  const start = main.bend ? 0 : 0.32;
+  const sweep = span ? easeFocus(clamp((t - lens.slide) / lens.slideTime)) : 1;
+  const center = mix(lens.center, cursor, sweep);
+  lens.displayed = center;
+  const anchor = detail.anchor();
+  const target = drums(item().n.voice)
+    ? velocityUnits(anchor)
+    : (anchor.notes[detail.voice()] ?? anchor.notes[0]);
+  if (lens.target !== target) {
+    lens.valueFrom = lens.value ?? target;
+    lens.target = target;
+    lens.pan = t;
+  }
+  const pan =
+    span && !(drums(item().n.voice) && detail.active()) ? easeFocus(clamp((t - lens.pan) / 175)) : 1;
+  lens.value = mix(lens.valueFrom, target, pan);
+  if (pan < 1) wake();
+  if ((k < 1 && lens.manualZoom === undefined) || sweep < 1) wake();
+  const a = item();
+  const fraction = cursor / a.length;
+  const z = noteZ(anchor, a.n.voice, base[view] ?? mid(a.n.voice), detail.voice());
+  const turn = easeFocus(clamp(progress / 0.48));
+  // Carry the held spoke to noon by the shorter path. The part itself
+  // keeps its phase, so the overview and the sound do not turn with us.
+  const origin = dial(main).point(fraction, z);
+  if (!main.bend) main.rotation = (fraction > 0.5 ? 1 - fraction : -fraction) * turn;
+  const projected = dial(main).point(fraction, z);
+  main.x += mix(origin.x, main.x, turn) - projected.x;
+  main.y += mix(origin.y, main.y, turn) - projected.y;
+  const curl = span ? clamp((t - lens.foldTime) / 430) : 1;
+  if (curl < 1) wake();
+  lens.curve = lens.manualCurve ?? mix(lens.previousCurve, lens.goal, easeFocus(curl));
+  // Return to the projection we came from, even after toggling in detail.
+  const curve = mix(main.bend ? 0 : 1, lens.curve, easeFocus(clamp((progress - start) / (1 - start))));
+  return {
+    amount: easeFocus(clamp((progress - start - 0.06) / (1 - start - 0.06))),
+    blend: easeFocus(clamp((progress - start) / (main.bend ? 0.105 : 0.25))),
+    fade: easeFocus(clamp(progress / 0.38)),
+    compact: compactFocus(),
+    member: detail.voice(),
+    anchor,
+    curve,
+    value: lens.value,
+    settled: Math.min(pan, sweep),
+    center,
+  };
+}
+function advance(steps) {
+  inspect(mod(cursor + steps, item().length), 0, false, undefined, steps);
+}
+const pianoKeys = "awsedftgyh;jk";
+function keyNote(key) {
+  const offset = pianoKeys.indexOf(key);
+  if (offset >= 0)
+    return drums(item().n.voice)
+      ? drumHit(item().n.voice)
+      : note((base[view] ?? mid(item().n.voice)) + offset);
+}
+
+function soundDetail(h) {
+  // A continuous sweep should not accumulate a choir of previous pitches.
+  audio.single({ ...h, i: view, step: cursor, len: h.len / 16, detail: true });
+}
+const detail = closeup($("closeup"), {
+  fold() {
+    lens.previousCurve = lens.curve;
+    lens.goal = 1 - lens.goal;
+    lens.foldTime = performance.now();
+    wake();
+    return lens.goal === 1;
+  },
+  advance,
+  keyNote,
+  openSky: (p) => !navigating && !drag && !wheel.visible() && (compactFocus() || !moonAt(moons, model, p)),
+  focus: inspect,
+  outside(e) {
+    const corner = !compactFocus() && moonAt(moons, model, point(e));
+    detail.close();
+    if (corner) {
+      lens = null;
+      pointerDown(e, false);
+    }
+  },
+  wake,
+  preview(h) {
+    if (!beforeDetail) {
+      beforeDetail = structuredClone(data);
+    }
+    setNote(cursor, h);
+    soundDetail(h);
+  },
+  hear(h) {
+    soundDetail(h);
+    wake();
+  },
+  commit(h) {
+    if (beforeDetail) {
+      const previous = beforeDetail;
+      beforeDetail = null;
+      record(previous);
+    } else edit(() => editSlot(item(), cursor, h));
+  },
+  restore() {
+    if (beforeDetail) {
+      data = beforeDetail;
+      beforeDetail = null;
+      update();
+      showSource();
+      if (item().slots[cursor]) soundDetail(item().slots[cursor]);
+    }
+  },
+  dismiss() {
+    if (lens) {
+      lens.from = lens.progress;
+      lens.time = performance.now();
+    }
+    hover = null;
+    hints();
+    wake();
+  },
+});
+function inspect(step, member = 0, quiet = false, suggestion, steps) {
+  const a = item(),
+    h = a?.slots[step];
+  if (
+    !a ||
+    step < 0 ||
+    step >= a.length ||
+    selection ||
+    slicing ||
+    arranged ||
+    tracing ||
+    transition ||
+    travel
+  )
+    return;
+  $("phrase").blur();
+  hover = null;
+  toast = "";
+  const now = performance.now();
+  const lastPitch = detail.visible() ? detail.anchor().notes[detail.voice()] : undefined;
+  const rhythm = drums(a.n.voice);
+  const anchor =
+    h ??
+    suggestion ??
+    (rhythm
+      ? drumHit(a.n.voice, detail.visible() ? strength(detail.anchor()) : undefined)
+      : note(lastPitch ?? base[view] ?? mid(a.n.voice)));
+  if (!h || rhythm) member = 0;
+  if (detail.visible() && lens) {
+    const delta = steps ?? mod(step - cursor + a.length * 0.5, a.length) - a.length * 0.5;
+    lens.center = step + clamp((lens.displayed ?? cursor) - cursor - delta, -3, 3);
+    lens.displayed = lens.center;
+    lens.slideTime = steps === undefined ? 320 : 155;
+    lens.slide = now;
+  } else {
+    const curve = bends[view] ? 0 : 1;
+    lens = {
+      time: now,
+      from: 0,
+      progress: 0,
+      id: view,
+      center: step,
+      slideTime: 320,
+      slide: now,
+      curve,
+      previousCurve: curve,
+      goal: curve,
+      foldTime: now,
+    };
+  }
+  cursor = step;
+  detail.open(
+    anchor,
+    member,
+    step,
+    a.n.name,
+    lens.goal === 1,
+    !h,
+    rhythm ? instruments[a.n.voice].name : undefined,
+  );
+  if (h && !quiet) soundDetail(h);
+  showSource();
+  hints();
+  wake();
+}
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (navigating && e.target !== sky && !$("closeup").contains(e.target)) cancelPointers();
+    if (!detail.visible() || $("closeup").contains(e.target)) return;
+    if (detail.active()) {
+      if (e.target !== sky || !drag) {
+        if (drag) cancelPointers();
+        else detail.close();
+      }
+      return;
+    }
+    if (!$("play").contains(e.target)) detail.close();
+  },
+  true,
+);
+// View gestures own only the projection. Neither the phrase nor its clock
+// changes when the hand turns, retracts, or lets go.
+let navigating = false;
+function closestNote(p) {
+  const a = item(),
+    basePitch = base[view] ?? mid(a.n.voice);
+  const cell = hit(p);
+  if (cell?.step !== undefined && (drums(a.n.voice) || !a.slots[cell.step]))
+    return { step: cell.step, member: 0, suggestion: cell.preview };
+  let closest;
+  a.slots.forEach((h, step) => {
+    h?.notes.forEach((_, member) => {
+      const q = geo.point(step / a.length, noteZ(h, a.n.voice, basePitch, member));
+      const distance = dist(q, p);
+      if (!closest || distance < closest.distance) closest = { step, member, distance };
+    });
+  });
+  return closest ?? { step: cursor, member: 0 };
+}
+// Zoom follows containment. Borrowed phrases still belong to their own section.
+function childAt(p) {
+  const h = p ? hit(p) : hover;
+  if (h?.folder) return h;
+  const children = scope().children;
+  if (children) {
+    const child =
+      children.find((s) => s.id === h?.id) ??
+      children.find((s) => s.start <= pos && pos < s.end) ??
+      children[0];
+    return child?.id;
+  }
+  const parts = sec().parts;
+  return [h?.lane, h?.id, previousPart].find((id) => parts.includes(id)) ?? parts[0];
+}
+let approach;
+function approachLevel({ next, amount, inward }, objects, corners) {
+  const main = objects[0];
+  const target =
+    objects.slice(1).find((n) => n.id === next) ?? corners.find((n) => n.id === next && n.role !== "Sound");
+  if (target) {
+    const { x, y, r } = main;
+    main.x += (x - target.x) * amount * 0.16;
+    main.y += (y - target.y) * amount * 0.16;
+    target.x = mix(target.x, x, amount * 0.36);
+    target.y = mix(target.y, y, amount * 0.36);
+    target.r = mix(target.r, r, amount * 0.27);
+  }
+  main.r *= 1 - amount * (inward ? 0.24 : 0.42);
+}
+
+function hierarchyTarget(p, inward) {
+  const folder = !inward && trail.length ? trail.at(-1) : null;
+  const target = inward ? childAt(p) : ancestor();
+  if (!folder && (!target || target === view)) return;
+  return { folder, target, next: target?.folder ? target.id : target, inward, crossAt: 0.5 };
+}
+function enterLevel({ target, folder }) {
+  if (folder) return collapse(folder);
+  if (target.folder) return branch(target.side, target);
+  go(target, stack.at(-1)?.id === target ? stack.pop() : false);
+}
+
+function zoomGesture(p) {
+  const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  navigating = true;
+  hover = null;
+  detail.releaseWheel();
+
+  function refresh() {
+    transition = null;
+    refreshGeometry();
+  }
+  function capture() {
+    return {
+      view,
+      cursor,
+      previousPart,
+      paths: structuredClone(paths),
+      trail: [...trail],
+      history: [...stack],
+      focus: detail.visible() ? { show: detail.remember(), lens: { ...lens } } : null,
+    };
+  }
+  function restore(stop) {
+    clear();
+    view = stop.view;
+    cursor = stop.cursor;
+    previousPart = stop.previousPart;
+    paths = structuredClone(stop.paths);
+    trail = [...stop.trail];
+    stack.splice(0, stack.length, ...stop.history);
+    if (stop.focus) {
+      lens = { ...stop.focus.lens, from: 1, progress: 1, manualZoom: 1 };
+      stop.focus.show(item().n.name, !!lens.goal);
+    }
+    refresh();
+    sync();
+  }
+  const path = zoomPath({
+    capture,
+    restore,
+    plan(inward) {
+      refresh();
+      if (detail.visible()) return inward ? undefined : { note: true, inward, crossAt: 1 };
+      if (item() && inward) {
+        return { note: true, inward, crossAt: 0, target: closestNote(p), cursor };
+      }
+      const edge = hierarchyTarget(p, inward);
+      if (!edge) return;
+      // Both halves meet at the same pose, regardless of skipped input frames.
+      const objects = nodes.map((n) => ({ ...n })),
+        corners = moons.filter((o) => o.role !== "Sound").map((o) => ({ ...o }));
+      approachLevel({ ...edge, amount: 1 }, objects, corners);
+      return { ...edge, midpoint: [...objects, ...corners] };
+    },
+    enter(edge) {
+      if (edge.note) {
+        if (edge.inward) {
+          const target = edge.target;
+          inspect(target.step, target.member, true, target.suggestion);
+          lens.manualZoom = 1;
+        } else {
+          detail.close();
+          lens = null;
+        }
+      } else enterLevel(edge);
+      refresh();
+    },
+    preview(edge, progress) {
+      if (edge.note) {
+        lens.manualZoom = edge.inward ? progress : 1 - progress;
+        lens.restoreCursor = edge.cursor;
+      } else if (!reduced) {
+        if (progress < 0.5) approach = { ...edge, amount: progress * 2 };
+        else transition = { old: edge.midpoint, navigate: true, manual: 2 * progress - 1 };
+      }
+    },
+    settle(cancelled) {
+      navigating = false;
+      const halfway = approach || transition;
+      approach = transition = null;
+      if (lens) {
+        const amount = cancelled ? 1 : lens.manualZoom;
+        lens.manualZoom = undefined;
+        lens.progress = amount;
+        if (amount < 0.5) {
+          lens.settling = true;
+          detail.close();
+          if (reduced || !amount) {
+            cursor = lens.restoreCursor ?? cursor;
+            lens = null;
+          }
+        } else {
+          lens.restoreCursor = undefined;
+          lens.from = reduced ? 1 : amount;
+          lens.time = performance.now();
+        }
+      } else if (!cancelled && halfway && !reduced) {
+        transition = {
+          old: [...nodes, ...moons],
+          start: performance.now(),
+          duration: 145,
+          navigate: true,
+          settling: true,
+        };
+      }
+      sync();
+    },
+  });
+  return {
+    move(delta) {
+      approach = transition = null;
+      if (lens) lens.manualZoom = 1;
+      path.move(delta);
+      wake();
+    },
+    end: path.end,
+  };
+}
+
+function navigationGesture(kind, p) {
+  if (kind === "zoom") return zoomGesture(p);
+  const focused = detail.visible(),
+    id = view;
+  const originalShape = focused ? lens.goal : 1 - (bends[id] ?? 0);
+  let value = originalShape;
+  navigating = true;
+  hover = null;
+  detail.releaseWheel();
+  return {
+    move(delta) {
+      if (view !== id || (focused && !lens)) return;
+      value = clamp(originalShape + delta);
+      if (focused) lens.manualCurve = value;
+      else bends[id] = 1 - value;
+      wake();
+    },
+    end(cancelled) {
+      navigating = false;
+      if (view !== id) return;
+      const instant = cancelled || matchMedia("(prefers-reduced-motion:reduce)").matches;
+      const goal = cancelled ? originalShape : Math.round(value);
+      if (focused && lens) {
+        lens.manualCurve = undefined;
+        lens.previousCurve = instant ? goal : value;
+        lens.foldTime = performance.now();
+        lens.goal = goal;
+        detail.shape(!!goal);
+      } else if (!focused) {
+        if (instant || value === goal) bends[id] = 1 - goal;
+        else travel = { start: performance.now(), from: 1 - value, to: 1 - goal, duration: 220 };
+      }
+      wake();
+    },
+  };
+}
+// A new contact takes precedence over the last fraction of a released pinch.
+function interruptSettling() {
+  if (transition?.settling) {
+    transition = null;
+    refreshGeometry();
+    wake();
+  }
+  if (lens?.settling && !detail.visible()) {
+    cursor = lens.restoreCursor ?? cursor;
+    lens = null;
+    refreshGeometry();
+    showSource();
+    wake();
+  }
+}
+const cancelPointers = pointers(sky, $("closeup"), {
+  canNavigate() {
+    interruptSettling();
+    return (
+      data.sections.length > 0 &&
+      !!geo &&
+      !arranged &&
+      !slicing &&
+      !selection &&
+      !tracing &&
+      !travel &&
+      !transition &&
+      !drag &&
+      !wheel.visible() &&
+      !source.unfinished() &&
+      (!lens || detail.visible()) &&
+      !detail.active()
+    );
+  },
+  releaseNote() {
+    if (drag?.type === "detail") drag = null;
+    detail.cancel();
+  },
+  navigate: navigationGesture,
+  onNote(e) {
+    if (e.button !== 0 || e.shiftKey || e.altKey || !item() || selection || slicing || tracing) return false;
+    const h = contactHit(e);
+    return (
+      h?.step !== undefined && (h.member !== undefined || !item().slots[h.step] || drums(item().n.voice))
+    );
+  },
+  inspect(e) {
+    const h = contactHit(e);
+    inspect(h.step, h.member, false, h.preview);
+    detail.begin(point(e));
+    begin({ type: "detail" });
+  },
   hub: (e) =>
     (e.type === "pointermove" || e.button === 0) &&
     !e.shiftKey &&
+    !lens &&
     !drag &&
     !transition &&
     !travel &&
@@ -2141,15 +2803,20 @@ const cancelPointers = pointers(sky, {
   steer: wheel.aim,
   choose: wheel.release,
   dismiss: wheel.close,
-  ready: () => !source.unfinished() && !transition && !travel && !drag && !wheel.visible(),
+  ready() {
+    interruptSettling();
+    return !lens && !source.unfinished() && !transition && !travel && !drag && !wheel.visible();
+  },
   start: pointerDown,
   move: pointerMove,
   finish: pointerUp,
   cancel: () => {
-    if (drag) up();
+    if (drag?.type === "detail") {
+      drag = null;
+      detail.close();
+    } else if (drag) up();
   },
   play,
-  turn: turnPart,
   fold: (open) => {
     if (!arranged && !drag && !!bends[view] !== open) fold();
   },
@@ -2176,18 +2843,31 @@ sky.onpointerleave = () => {
   hints();
   wake();
 };
-function input(p) {
+function input(hit) {
   const a = item();
-  edit(() => editSlot(a, cursor, p === null ? null : note(p)));
-  if (p !== null) listen(note(p));
+  edit(() => editSlot(a, cursor, hit));
+  if (hit) listen(hit);
   cursor = (cursor + 1) % a.length;
   showSource();
   wake();
 }
 globalThis.onkeydown = (e) => {
-  if (e.target.tagName === "INPUT" || e.repeat || e.isComposing) return;
+  if (
+    e.target.tagName === "INPUT" ||
+    (e.repeat && !(detail.visible() && e.key.startsWith("Arrow"))) ||
+    e.isComposing
+  )
+    return;
+  if (navigating) {
+    if (e.key === "Escape") cancelPointers();
+    return;
+  }
   if (e.key === "Escape" && (drag || wheel.steering())) {
     cancelPointers();
+    return;
+  }
+  if (detail.key(e)) {
+    e.preventDefault();
     return;
   }
   if (source.unfinished()) {
@@ -2235,7 +2915,7 @@ globalThis.onkeydown = (e) => {
   if (e.metaKey || e.ctrlKey) {
     if (k === "z") {
       e.preventDefault();
-      e.shiftKey ? undo(future, past) : undo(past, future);
+      undo(e.shiftKey);
     }
     return;
   }
@@ -2258,6 +2938,24 @@ globalThis.onkeydown = (e) => {
     return;
   }
   if (arranged) return;
+  if (
+    (k === "-" || k === "=" || k === "+") &&
+    !transition &&
+    !travel &&
+    !selection &&
+    !slicing &&
+    !tracing &&
+    data.sections.length
+  ) {
+    const inward = k !== "-";
+    if (item() && inward) {
+      inspect(hover?.step ?? cursor, hover?.member ?? 0, false, hover?.preview);
+    } else {
+      const target = hierarchyTarget(null, inward);
+      if (target) enterLevel(target);
+    }
+    return;
+  }
   if (k === "l") {
     $("loop").click();
     return;
@@ -2271,6 +2969,10 @@ globalThis.onkeydown = (e) => {
     return;
   }
   if (!item()) return;
+  if (k === "v") {
+    inspect(hover?.step ?? cursor, hover?.member ?? 0, false, hover?.preview);
+    return;
+  }
   if (k === "i" && item().n.input) {
     edit(() => editSlot(item(), hover?.step ?? cursor, undefined));
     return;
@@ -2288,7 +2990,7 @@ globalThis.onkeydown = (e) => {
     return;
   }
   const i = item().n.voice;
-  if (k === "z" || k === "x") {
+  if (!drums(i) && (k === "z" || k === "x")) {
     base[view] = clamp((base[view] ?? mid(i)) + (k === "z" ? -12 : 12), 24, 84);
     wake();
     return;
@@ -2299,23 +3001,28 @@ globalThis.onkeydown = (e) => {
     if (k === "backspace") cursor = mod(cursor - 1, item().length);
     return;
   }
-  const offset = "awsedftgyh;jk".indexOf(k);
-  if (offset >= 0) input(drums(i) ? [36, 50, 42, 0, 0, 53][i] : (base[view] ?? mid(i)) + offset);
+  const played = keyNote(k);
+  if (played) input(played);
 };
 $("actions").onclick = () => actions();
 $("file").onclick = files;
 $("play").onclick = play;
-$("undo").onclick = () => undo(past, future);
-$("redo").onclick = () => undo(future, past);
+$("undo").onclick = () => undo();
+$("redo").onclick = () => undo(true);
 $("arrange").onclick = () => {
   arranged = !arranged;
   clear();
   sync();
 };
 
-$("loop").onclick = () => {
-  loop = !loop && view !== "root";
+$("solo").onclick = () => {
+  solo = null;
   publish();
+  sync();
+};
+$("loop").onclick = () => {
+  loop = !loop && view !== "root" ? scope().id : null;
+  audio.setLoop(bounds());
   sync();
 };
 $("bpm").onchange = (e) => edit(() => (data.bpm = clamp(Math.round(+e.target.value), 40, 200)));
@@ -2324,6 +3031,7 @@ $("bpm").onkeydown = (e) => {
 };
 globalThis.onresize = () => {
   cancelPointers();
+  detail.close();
   resize();
 };
 resize();

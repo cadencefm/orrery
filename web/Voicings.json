@@ -1,0 +1,16 @@
+{
+  "name": "Afterglow",
+  "bpm": 82,
+  "sections": [{ "id": "s1", "name": "Turning", "bars": 2, "parts": ["p2"] }],
+  "nodes": [
+    {
+      "id": "p2",
+      "name": "Voicings",
+      "voice": 7,
+      "level": 1,
+      "mute": false,
+      "source": "turn = [(D4 F4 A4 C5):6 . . . | . . E5@0.42 D5@0.55 | (F4 A4 C5 D5):6 . . . | . . A5@0.35 . | (G4 B4 D5 F5):6 . . . | . . E5@0.48 D5@0.42 | (E4 G4 B4 C5):5 . . . | . . G4@0.43 E4@0.35]"
+    }
+  ],
+  "serial": 2
+}

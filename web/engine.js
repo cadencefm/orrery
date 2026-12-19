@@ -81,6 +81,9 @@ export class Engine {
     const inst = this.song.mix[h.i] ?? this.song.mix[0];
     const k = inst.patch ? "patch" : inst.sound;
     if (k === 3 && !preview) this.duck = 1;
+    if (preview && h.detail) {
+      for (const v of this.voices) if (v.live && v.detail && !v.tail) v.tail = 1;
+    }
     for (let j = 0; j < h.notes.length; j++) {
       const pitch = h.notes[j];
       let v = this.voices[0];
@@ -92,6 +95,7 @@ export class Engine {
         if (candidate.t > v.t) v = candidate;
       }
       v.live = true;
+      v.detail = preview && h.detail;
       v.lane = h.i;
       v.inst = inst;
       v.t = 0;
@@ -106,7 +110,7 @@ export class Engine {
         v.index = h.step ?? 0;
       } else v.cycle = undefined;
       v.pitch = Math.min(2, Math.max(0.6, 2 ** ((pitch - (k === 3 ? 36 : 50)) / 12)));
-      v.amp = (h.velocity * (preview ? 0.72 : 1)) / Math.sqrt(h.notes.length);
+      v.amp = ((h.velocities?.[j] ?? h.velocity) * (preview ? 0.72 : 1)) / Math.sqrt(h.notes.length);
       v.ph = 0;
       v.ph2 = 0.16;
       v.x = 0;

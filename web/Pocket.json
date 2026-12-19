@@ -1,0 +1,40 @@
+{
+  "name": "Pocket",
+  "bpm": 103,
+  "sections": [{ "id": "s1", "name": "Skip", "bars": 4, "parts": ["p3", "p4", "p2", "p5"] }],
+  "nodes": [
+    {
+      "id": "p2",
+      "name": "Filigree",
+      "voice": 2,
+      "level": 0.92,
+      "mute": false,
+      "source": "hats = [F#2@0.78 . F#2@0.92 F#2@0.24 | . F#2@0.38 F#2@0.74 . | F#2@0.58 . F#2@0.94 F#2@0.29 | . F#2@0.39 F#2@0.71 F#2@0.25]"
+    },
+    {
+      "id": "p3",
+      "name": "Footfall",
+      "voice": 0,
+      "level": 0.78,
+      "mute": false,
+      "source": "kick = [C2@1 . . . | . . C2@0.72 . | C2@0.96 . . C2@0.47 | . . . . | C2@1 . . C2@0.52 | . . C2@0.8 . | . C2@0.9 . . | . . C2@0.66 .]"
+    },
+    {
+      "id": "p4",
+      "name": "Hands",
+      "voice": 1,
+      "level": 0.67,
+      "mute": false,
+      "source": "clap = [. . . . | D3@0.88 . . . | . . . D3@0.21 | D3@0.93 . . . | . . . . | D3@0.85 . . D3@0.26 | . . . . | D3@0.92 . . D3@0.23]"
+    },
+    {
+      "id": "p5",
+      "name": "Drift",
+      "voice": 5,
+      "level": 0.8,
+      "mute": false,
+      "source": "wood = [. . . F3@0.68 | . . . . | . A3@0.42 . .]"
+    }
+  ],
+  "serial": 5
+}
