@@ -650,3 +650,74 @@ test("zoom from a borrowed part returns to its section, with addressable layers 
   await expect(bc).not.toContainText("Weave 6");
   await expect(page.locator("#undo")).toBeDisabled();
 });
+
+test("a moving D5 cannot steal a scroll begun on empty sky, but a new scroll over D5 stays there", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    detail = page.locator("#closeup"),
+    step = detail.locator("[data-step]");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("u");
+  await expect(sky).toHaveAttribute("data-format", "grid");
+  await page.keyboard.press("v");
+  await expect(detail.locator("[data-field]")).not.toHaveAttribute("inert", "");
+  // The first scroll centers E5 and moves the next note, D5, under the pointer.
+  const atPointer = async (...values) =>
+    page.evaluate(async (values) => {
+      const log = [];
+      for (const deltaY of values) {
+        document.elementFromPoint(808, 518).dispatchEvent(
+          new WheelEvent("wheel", {
+            clientX: 808,
+            clientY: 518,
+            deltaY,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        await new Promise(requestAnimationFrame);
+        log.push(document.querySelector("[data-step]").textContent);
+      }
+      return log;
+    }, values);
+  expect(await atPointer(324, 54, -54)).toEqual(["Step 07", "Step 08", "Step 07"]);
+  await page.waitForTimeout(380);
+  expect(await atPointer(54)).toEqual(["Step 07"]);
+  await expect(step).toHaveText("Step 07");
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("one trackpad pinch spans several boundaries without waiting for an idle timer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("v");
+  await page.keyboard.press("Tab");
+  const route = await page.evaluate(() => {
+    const log = [];
+    for (const deltaY of [68, 56, 56, -180]) {
+      document.elementFromPoint(720, 320).dispatchEvent(
+        new WheelEvent("wheel", {
+          ctrlKey: true,
+          clientX: 720,
+          clientY: 320,
+          deltaY,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      log.push(
+        document.querySelector("#closeup").hidden
+          ? document.querySelector("#crumb button:last-child").textContent
+          : document.querySelector("[data-pitch]").textContent,
+      );
+    }
+    return log;
+  });
+  expect(route).toEqual(["Voicings", "Turning", "Afterglow", "F4"]);
+  await expect(page.locator("#undo")).toBeDisabled();
+});

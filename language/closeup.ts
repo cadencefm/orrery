@@ -36,6 +36,18 @@ export function closeup(root: HTMLElement, host: Host) {
     field = get("field");
   let targets: (Point & { step: number; member: number; here: boolean })[] = [];
   let drift = 0;
+  // A wheel stream has no pointer capture. Decide which surface owns it
+  // on the first delta, before any of the notes move under the pointer.
+  const wheelIdle = 280;
+  let wheelTime = -Infinity,
+    scrolling = false;
+  function releaseWheel() {
+    wheelTime = -Infinity;
+    scrolling = false;
+    drift = 0;
+  }
+  root.addEventListener("pointerdown", releaseWheel, true);
+  window.addEventListener("blur", releaseWheel);
   // The prospective pitch of a rest lives only on this surface.
   let rest = false,
     wasRest = false;
@@ -130,7 +142,7 @@ export function closeup(root: HTMLElement, host: Host) {
     rest = empty;
     shape(curved);
     if (!visible()) {
-      drift = 0;
+      releaseWheel();
       field.style.opacity = "0";
       field.inert = true;
     }
@@ -220,6 +232,7 @@ export function closeup(root: HTMLElement, host: Host) {
   }
   function close() {
     if (!visible()) return;
+    releaseWheel();
     cancel();
     root.hidden = true;
     host.dismiss();
@@ -255,6 +268,7 @@ export function closeup(root: HTMLElement, host: Host) {
   }
   function key(e: KeyboardEvent) {
     if (!visible()) return false;
+    releaseWheel();
     const k = e.key;
     if (k === "Shift") return true;
     if (k === "Escape" || (k === "-" && !e.metaKey && !e.ctrlKey)) {
@@ -352,20 +366,18 @@ export function closeup(root: HTMLElement, host: Host) {
     if (near) host.focus(near.step, near.member);
     else host.outside(e);
   };
-  field.onwheel = (e) => {
-    if (
-      e.target !== field ||
-      origin ||
-      field.inert ||
-      e.ctrlKey ||
-      e.metaKey ||
-      e.altKey ||
-      neighbor(e) ||
-      !host.openSky({ x: e.clientX, y: e.clientY })
-    )
+  root.onwheel = (e) => {
+    if (!visible() || origin || field.inert || e.ctrlKey || e.metaKey || e.altKey) {
+      releaseWheel();
       return;
+    }
     const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
     if (!delta) return;
+    if (e.timeStamp - wheelTime > wheelIdle) {
+      scrolling = e.target === field && !neighbor(e) && host.openSky({ x: e.clientX, y: e.clientY });
+    }
+    wheelTime = e.timeStamp;
+    if (!scrolling) return;
     e.preventDefault();
     // Keep the browser's full wheel stream, including momentum.
     if (e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) {
@@ -419,6 +431,15 @@ export function closeup(root: HTMLElement, host: Host) {
     active: () => origin !== undefined,
     voice: () => index,
     anchor: () => hit,
+    releaseWheel,
+    remember() {
+      const selected = { hit, index, step, rest, preferred };
+      return (part: string, curved: boolean) => {
+        open(selected.hit, selected.index, selected.step, part, curved, selected.rest);
+        preferred = selected.preferred;
+        if (preferred !== undefined) draw();
+      };
+    },
     isRest: () => rest,
   };
 }

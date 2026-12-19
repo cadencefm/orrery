@@ -27,6 +27,7 @@ import { descend, neighborhood, pathTo } from "./branches.js";
 import { closeup } from "./compiled/closeup.js";
 import { bindDerived, definition, editBinding, projectFile, readProject } from "./compiled/document.js";
 import { sourceLens } from "./compiled/lens.js";
+import { zoomPath } from "./compiled/navigation.js";
 import { Session } from "./compiled/session.js";
 import { changeControl, controlTip, paintSignals, satellites, verticalLayout } from "./compiled/signals.js";
 import { pointers } from "./compiled/touch.js";
@@ -315,10 +316,10 @@ function go(id, back = false) {
   if (back) {
     locked = back.locked;
     tracing = back.tracing;
-    paths = back.paths;
+    paths = structuredClone(back.paths);
     held = back.held;
     cursor = back.cursor;
-    trail = back.trail;
+    trail = [...back.trail];
   }
   if (!matchMedia("(prefers-reduced-motion:reduce)").matches && old.length) {
     transition = { old, start: performance.now(), navigate: true };
@@ -326,6 +327,9 @@ function go(id, back = false) {
   sync();
   // A second zoom can arrive before the next animation frame. Hit-test
   // against the destination's lanes as soon as its breadcrumb changes.
+  refreshGeometry();
+}
+function refreshGeometry() {
   nodes = layout();
   geo = dial(nodes[0]);
   controls = [];
@@ -573,24 +577,9 @@ function paint(t) {
     if (k === 1) travel = null;
   }
   nodes = layout();
-  if (approach && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
-    const main = nodes[0],
-      target =
-        nodes.slice(1).find((n) => n.id === approach.next) ??
-        moons.find((n) => n.id === approach.next && n.role !== "Sound");
-    const k = approach.amount;
-    if (target) {
-      const { x, y, r } = main;
-      main.x += (x - target.x) * k * 0.16;
-      main.y += (y - target.y) * k * 0.16;
-      target.x = mix(target.x, x, k * 0.36);
-      target.y = mix(target.y, y, k * 0.36);
-      target.r = mix(target.r, r, k * 0.27);
-    }
-    main.r *= 1 - k * (approach.inward ? 0.24 : 0.42);
-  }
+  if (approach) approachLevel(approach, nodes, moons);
   if (transition) {
-    let k = clamp((t - transition.start) / (transition.duration ?? 480));
+    let k = transition.manual ?? clamp((t - transition.start) / (transition.duration ?? 480));
     k = k * k * (3 - 2 * k);
     for (const n of nodes) {
       const from = transition.old.find((o) => o.id === n.id) ?? transition.anchor ?? transition.old[0];
@@ -752,7 +741,7 @@ function paint(t) {
     if (!orbit) curl(geo, state, drag.p, drag.grab);
     else targetRing(orbit, choice);
   }
-  if (audio.playing || travel || transition) wake();
+  if (audio.playing || travel || (transition && transition.manual === undefined)) wake();
 }
 function button(el, name, fn, cls = "") {
   const b = document.createElement("button");
@@ -2528,106 +2517,206 @@ function childAt(p) {
   return [h?.lane, h?.id, previousPart].find((id) => parts.includes(id)) ?? parts[0];
 }
 let approach;
-function hierarchyGesture(p, inward) {
+function approachLevel({ next, amount, inward }, objects, corners) {
+  const main = objects[0];
+  const target =
+    objects.slice(1).find((n) => n.id === next) ?? corners.find((n) => n.id === next && n.role !== "Sound");
+  if (target) {
+    const { x, y, r } = main;
+    main.x += (x - target.x) * amount * 0.16;
+    main.y += (y - target.y) * amount * 0.16;
+    target.x = mix(target.x, x, amount * 0.36);
+    target.y = mix(target.y, y, amount * 0.36);
+    target.r = mix(target.r, r, amount * 0.27);
+  }
+  main.r *= 1 - amount * (inward ? 0.24 : 0.42);
+}
+
+function hierarchyTarget(p, inward) {
   const folder = !inward && trail.length ? trail.at(-1) : null;
   const target = inward ? childAt(p) : ancestor();
   if (!folder && (!target || target === view)) return;
-  const id = view;
-  const next = target?.folder ? target.id : target;
+  return { folder, target, next: target?.folder ? target.id : target, inward, crossAt: 0.5 };
+}
+function enterLevel({ target, folder }) {
+  if (folder) return collapse(folder);
+  if (target.folder) return branch(target.side, target);
+  go(target, stack.at(-1)?.id === target ? stack.pop() : false);
+}
+
+function zoomGesture(p) {
+  const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
   navigating = true;
   hover = null;
-  let amount = 0;
+  detail.releaseWheel();
+
+  function refresh() {
+    transition = null;
+    refreshGeometry();
+  }
+  function capture() {
+    return {
+      view,
+      cursor,
+      previousPart,
+      paths: structuredClone(paths),
+      trail: [...trail],
+      history: [...stack],
+      focus: detail.visible() ? { show: detail.remember(), lens: { ...lens } } : null,
+    };
+  }
+  function restore(stop) {
+    clear();
+    view = stop.view;
+    cursor = stop.cursor;
+    previousPart = stop.previousPart;
+    paths = structuredClone(stop.paths);
+    trail = [...stop.trail];
+    stack.splice(0, stack.length, ...stop.history);
+    if (stop.focus) {
+      lens = { ...stop.focus.lens, from: 1, progress: 1, manualZoom: 1 };
+      stop.focus.show(item().n.name, !!lens.goal);
+    }
+    refresh();
+    sync();
+  }
+  const path = zoomPath({
+    capture,
+    restore,
+    plan(inward) {
+      refresh();
+      if (detail.visible()) return inward ? undefined : { note: true, inward, crossAt: 1 };
+      if (item() && inward) {
+        if (drums(item().n.voice)) return;
+        return { note: true, inward, crossAt: 0, target: closestNote(p), cursor };
+      }
+      const edge = hierarchyTarget(p, inward);
+      if (!edge) return;
+      // Both halves meet at the same pose, regardless of skipped input frames.
+      const objects = nodes.map((n) => ({ ...n })),
+        corners = moons.filter((o) => o.role !== "Sound").map((o) => ({ ...o }));
+      approachLevel({ ...edge, amount: 1 }, objects, corners);
+      return { ...edge, midpoint: [...objects, ...corners] };
+    },
+    enter(edge) {
+      if (edge.note) {
+        if (edge.inward) {
+          const target = edge.target;
+          inspect(target.step, target.member, true, target.suggestion);
+          lens.manualZoom = 1;
+        } else {
+          detail.close();
+          lens = null;
+        }
+      } else enterLevel(edge);
+      refresh();
+    },
+    preview(edge, progress) {
+      if (edge.note) {
+        lens.manualZoom = edge.inward ? progress : 1 - progress;
+        lens.restoreCursor = edge.cursor;
+      } else if (!reduced) {
+        if (progress < 0.5) approach = { ...edge, amount: progress * 2 };
+        else transition = { old: edge.midpoint, navigate: true, manual: 2 * progress - 1 };
+      }
+    },
+    settle(cancelled) {
+      navigating = false;
+      const halfway = approach || transition;
+      approach = transition = null;
+      if (lens) {
+        const amount = cancelled ? 1 : lens.manualZoom;
+        lens.manualZoom = undefined;
+        lens.progress = amount;
+        if (amount < 0.5) {
+          lens.settling = true;
+          detail.close();
+          if (reduced || !amount) {
+            cursor = lens.restoreCursor ?? cursor;
+            lens = null;
+          }
+        } else {
+          lens.restoreCursor = undefined;
+          lens.from = reduced ? 1 : amount;
+          lens.time = performance.now();
+        }
+      } else if (!cancelled && halfway && !reduced) {
+        transition = {
+          old: [...nodes, ...moons],
+          start: performance.now(),
+          duration: 145,
+          navigate: true,
+          settling: true,
+        };
+      }
+      sync();
+    },
+  });
   return {
     move(delta) {
-      amount = clamp(inward ? delta : -delta);
-      approach = { amount, next, inward };
+      approach = transition = null;
+      if (lens) lens.manualZoom = 1;
+      path.move(delta);
+      wake();
+    },
+    end: path.end,
+  };
+}
+
+function navigationGesture(kind, p) {
+  if (kind === "zoom") return zoomGesture(p);
+  const focused = detail.visible(),
+    id = view;
+  const originalShape = focused ? lens.goal : 1 - (bends[id] ?? 0);
+  let value = originalShape;
+  navigating = true;
+  hover = null;
+  detail.releaseWheel();
+  return {
+    move(delta) {
+      if (view !== id || (focused && !lens)) return;
+      value = clamp(originalShape + delta);
+      if (focused) lens.manualCurve = value;
+      else bends[id] = 1 - value;
       wake();
     },
     end(cancelled) {
       navigating = false;
-      approach = null;
-      wake();
       if (view !== id) return;
-      if (cancelled || amount < 0.5) {
-        if (!matchMedia("(prefers-reduced-motion:reduce)").matches)
-          transition = { old: [...nodes, ...moons], start: performance.now(), duration: 180, navigate: true };
-        return;
-      }
-      if (folder) return collapse(folder);
-      if (target.folder) return branch(target.side, target);
-      const back = stack.at(-1)?.id === target ? stack.pop() : false;
-      go(target, back);
-    },
-  };
-}
-function navigationGesture(kind, p, inward) {
-  if (kind === "zoom" && !detail.visible() && (!item() || !inward)) return hierarchyGesture(p, inward);
-  const focused = detail.visible(),
-    id = view;
-  const originalCursor = cursor;
-  const originalShape = focused ? lens.goal : 1 - (bends[id] ?? 0);
-  const originalZoom = Number(focused);
-  let value = kind === "zoom" ? originalZoom : originalShape;
-  const target = kind === "zoom" && !focused ? closestNote(p) : null;
-  if (kind === "zoom" && !focused && !target) return;
-  navigating = true;
-  hover = null;
-  function move(delta) {
-    if (view !== id || (focused && !lens)) return;
-    if (kind === "zoom") {
-      value = clamp(originalZoom + delta);
-      if (!focused && !lens && value > 0) inspect(target.step, target.member, true, target.suggestion);
-      if (lens) lens.manualZoom = value;
-    } else {
-      value = clamp(originalShape + delta);
-      if (focused) {
-        lens.manualCurve = value;
-      } else bends[id] = 1 - value;
-    }
-    wake();
-  }
-  function end(cancelled) {
-    navigating = false;
-    if (view !== id) return;
-    const now = performance.now();
-    const instant = cancelled || matchMedia("(prefers-reduced-motion:reduce)").matches;
-    if (kind === "zoom") {
-      if (!lens) return;
-      const keep = cancelled ? focused : value >= 0.5;
-      lens.manualZoom = undefined;
-      lens.progress = value;
-      if (!keep) {
-        detail.close();
-        if (instant || !value) lens = null;
-        if (!focused) {
-          if (lens) lens.restoreCursor = originalCursor;
-          else cursor = originalCursor;
-        }
-      } else {
-        lens.from = instant ? 1 : value;
-        lens.time = now;
-      }
-      showSource();
-      hints();
-    } else {
+      const instant = cancelled || matchMedia("(prefers-reduced-motion:reduce)").matches;
       const goal = cancelled ? originalShape : Math.round(value);
       if (focused && lens) {
         lens.manualCurve = undefined;
         lens.previousCurve = instant ? goal : value;
-        lens.foldTime = now;
+        lens.foldTime = performance.now();
         lens.goal = goal;
         detail.shape(!!goal);
       } else if (!focused) {
         if (instant || value === goal) bends[id] = 1 - goal;
-        else travel = { start: now, from: 1 - value, to: 1 - goal, duration: 220 };
+        else travel = { start: performance.now(), from: 1 - value, to: 1 - goal, duration: 220 };
       }
-    }
+      wake();
+    },
+  };
+}
+// A new contact takes precedence over the last fraction of a released pinch.
+function interruptSettling() {
+  if (transition?.settling) {
+    transition = null;
+    refreshGeometry();
     wake();
   }
-  return { move, end };
+  if (lens?.settling && !detail.visible()) {
+    cursor = lens.restoreCursor ?? cursor;
+    lens = null;
+    refreshGeometry();
+    showSource();
+    wake();
+  }
 }
 const cancelPointers = pointers(sky, $("closeup"), {
   canNavigate() {
+    interruptSettling();
     const a = item();
     return (
       data.sections.length > 0 &&
@@ -2690,7 +2779,10 @@ const cancelPointers = pointers(sky, $("closeup"), {
   steer: wheel.aim,
   choose: wheel.release,
   dismiss: wheel.close,
-  ready: () => !lens && !source.unfinished() && !transition && !travel && !drag && !wheel.visible(),
+  ready() {
+    interruptSettling();
+    return !lens && !source.unfinished() && !transition && !travel && !drag && !wheel.visible();
+  },
   start: pointerDown,
   move: pointerMove,
   finish: pointerUp,
@@ -2836,9 +2928,8 @@ globalThis.onkeydown = (e) => {
     if (item() && inward) {
       inspect(hover?.step ?? cursor, hover?.member ?? 0, false, hover?.preview);
     } else {
-      const flight = hierarchyGesture(null, inward);
-      flight?.move(inward ? 1 : -1);
-      flight?.end(false);
+      const target = hierarchyTarget(null, inward);
+      if (target) enterLevel(target);
     }
     return;
   }

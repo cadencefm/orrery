@@ -365,3 +365,63 @@ test("a pinch follows the score, section, part and a silent step without moving 
   await expect(page.locator("#undo")).toBeDisabled();
   await expect(page.locator("#pos")).not.toHaveText("01.1");
 });
+
+test("one held pinch crosses every level, retraces the voice and can be cancelled", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("./?voicing");
+  const sky = page.locator("#sky"),
+    crumb = page.locator("#crumb"),
+    detail = page.locator("#closeup");
+  await expect(sky).toHaveAttribute("data-format", "orbit");
+  await page.locator("#play").tap();
+  await page.keyboard.press("v");
+  await page.keyboard.press("Tab");
+  await expect(detail.locator("[data-field]")).not.toHaveAttribute("inert", "");
+  const touch = await fingers(page);
+  const pair = (r) => [
+    [720 - r, 320],
+    [720 + r, 320],
+  ];
+  const move = (r) => touch("Move", ...pair(r));
+  await touch("Start", ...pair(310));
+  await move(160);
+  await expect(detail).toBeHidden();
+  await expect(crumb).toContainText("Voicings");
+  await move(95);
+  await expect(crumb).not.toContainText("Voicings");
+  await expect(crumb).toContainText("Turning");
+  await move(51);
+  await expect(crumb).not.toContainText("Turning");
+  await move(310);
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await expect(detail).toBeVisible();
+  await move(51);
+  await expect(crumb).not.toContainText("Turning");
+  await touch("Cancel");
+  await expect(crumb).toContainText("Voicings");
+  await expect(detail).toBeVisible();
+  await expect(detail.locator("[data-pitch]")).toHaveText("F4");
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("a single spread from the score reaches note focus before lift", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./?voicing");
+  const path = page.locator("#crumb");
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("-");
+  await page.keyboard.press("-");
+  await expect(path).not.toContainText("Turning");
+  const touch = await fingers(page);
+  await touch("Start", [670, 320], [770, 320]);
+  await touch("Move", [410, 320], [1030, 320]);
+  await expect(page.locator("#closeup")).toBeVisible();
+  await expect(page.locator("[data-pitch]")).toHaveText("F4");
+  await touch("End");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(path).toContainText("Turning");
+  await expect(path).not.toContainText("Voicings");
+  await expect(page.locator("#undo")).toBeDisabled();
+});

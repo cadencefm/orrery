@@ -4,7 +4,7 @@ type Gesture = {
   move(amount: number): void;
   end(cancelled: boolean): void;
 };
-export type Navigation = (operation: Operation, origin: Point, inward: boolean) => Gesture | undefined;
+export type Navigation = (operation: Operation, origin: Point) => Gesture | undefined;
 
 // Decide once per contact pair. Rotation is positive clockwise in screen coordinates.
 // Scale is logarithmic so a spread and the corresponding pinch retrace the same path.
@@ -20,10 +20,10 @@ export function navigation(start: Navigation, origin: Point) {
     if (!operation) {
       if (Math.abs(zoom) <= zoomSlop && Math.abs(rotation) <= turnSlop) return false;
       operation = Math.abs(zoom) / zoomSlop > Math.abs(rotation) / turnSlop ? "zoom" : "curl";
-      gesture = start(operation, origin, zoom > 0);
+      gesture = start(operation, origin);
     }
     // One full move takes a little under a doubling in span or a 50° turn.
-    gesture?.move(operation === "zoom" ? beyond(zoom, zoomSlop) / 0.68 : beyond(rotation, turnSlop) / 0.72);
+    gesture?.move(operation === "zoom" ? beyond(zoom, zoomSlop) / 0.8 : beyond(rotation, turnSlop) / 0.72);
     return true;
   }
   return { move, end: (cancelled = false) => gesture?.end(cancelled) };
@@ -90,4 +90,60 @@ export function trackpad(elements: HTMLElement[], enabled: () => boolean, start:
     );
   }
   return () => finish(true);
+}
+
+// Keep one path in each direction from the point the fingers landed.
+// Each edge chooses its target once. Retracing it restores the same layer,
+// even if the transport has moved to a different section.
+export function zoomPath<Stop, Edge extends { crossAt: number }>(host: {
+  capture(): Stop;
+  restore(stop: Stop): void;
+  plan(inward: boolean): Edge | undefined;
+  enter(edge: Edge): void;
+  preview(edge: Edge, progress: number): void;
+  settle(cancelled: boolean): void;
+}) {
+  type Level = { stop: Stop; edge?: Edge; next?: Level };
+  const origin = host.capture();
+  const inward: Level = { stop: origin },
+    outward: Level = { stop: origin };
+  let shown = origin;
+  function show(level: Level) {
+    if (shown !== level.stop) host.restore(level.stop);
+    shown = level.stop;
+  }
+  function move(delta: number) {
+    let level = delta > 0 ? inward : outward;
+    for (let remaining = Math.abs(delta); remaining > 0; remaining--) {
+      if (!level.edge) {
+        show(level);
+        const edge = host.plan(delta > 0);
+        if (!edge) break;
+        level.edge = edge;
+      }
+      const edge = level.edge;
+      if (remaining >= edge.crossAt) {
+        if (!level.next) {
+          show(level);
+          host.enter(edge);
+          shown = host.capture();
+          level.next = { stop: shown };
+        }
+        level = level.next;
+      }
+      if (remaining < 1) {
+        show(level);
+        host.preview(edge, remaining);
+        return;
+      }
+    }
+    show(level);
+  }
+  return {
+    move,
+    end(cancelled: boolean) {
+      if (cancelled) show(inward);
+      host.settle(cancelled);
+    },
+  };
 }

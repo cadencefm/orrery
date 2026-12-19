@@ -38,10 +38,14 @@ above the notes and the two sends below. On a wide screen they sit to the sides.
 
 ## Travel through a score
 
-Open **File → Afterglow**. Pinch on Voicings to see its section, Turning.
-Pinch again for the whole score. Spread over a score segment to open that
-section, then over a layer to reach its part. A passage or a group of
-parts adds another level. Zoom follows where a part plays, including
+Open **File → Afterglow** and hold F4 in the first chord. Bring two fingers
+together to pull back through Voicings and Turning to the score. Keep both
+fingers down and spread them to retrace the same path to F4. Lift at any
+level to stay there.
+
+Starting on the score, spread over a segment to open its section. Keep
+spreading to reach a part, then a step. A passage or a group of parts
+adds another level. Zoom follows where a part plays, including
 when its notes come from somewhere else. Playback keeps its place.
 
 On a keyboard, point at the destination and press **+** or **=** to move
@@ -139,8 +143,10 @@ to bring that voice to the center.
 
 Scroll over empty sky to spin through the phrase. Down or right goes forward,
 up or left goes back. The distance you scroll determines how far you travel,
-including the momentum your device supplies. **[** and **]** or the arrows
-beside the step number move one step at a time. All three wrap at the seam.
+including the momentum your device supplies. Once you start in open sky,
+keep scrolling even when a note passes under the pointer. Pause before
+starting a new scroll. **[** and **]** or the arrows beside the step number
+move one step at a time. All three wrap at the seam.
 
 A hollow center marks a step without an attack. Earlier notes may still be
 ringing. Use **↑** and **↓** to choose a pitch, then tap the center or press
