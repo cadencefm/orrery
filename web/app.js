@@ -509,7 +509,6 @@ function wake() {
   if (!frame) frame = requestAnimationFrame(paint);
 }
 function resize() {
-  wheel.refresh();
   W = innerWidth;
   H = Math.max(180, innerHeight - source.offset() - $("touch-space").offsetHeight);
   document.body.classList.toggle("vertical", verticalLayout(W, H));
@@ -523,6 +522,7 @@ function resize() {
   }
   backdrop(W, H);
   wake();
+  if (wheel.visible()) requestAnimationFrame(() => wheel.refresh());
 }
 function paint(t) {
   frame = 0;
@@ -701,7 +701,17 @@ function info(el, t) {
   s.textContent = t;
   el.append(s);
 }
-const wheel = radialMenu($("orbit-menu"), say);
+const wheel = radialMenu(
+  $("orbit-menu"),
+  say,
+  () => ({
+    w: W,
+    h: H,
+    planet: !arranged && data.sections.length ? geo?.box : undefined,
+    neighbors: arranged ? [] : [...controls, ...nodes.slice(1), ...moons],
+  }),
+  wake,
+);
 const source = sourceLens({
   resize,
   go,
@@ -854,7 +864,7 @@ const defaultInstrument = `pluck(pitch, strike) = {
   tone | gain (strike | envelope 4ms 650ms)
 }
 phrase | pluck [x] | delay 0.15 | reverb 0.12`;
-function soundMenu(id, at) {
+function soundMenu(id) {
   wheel.push(() => {
     const a = model.table.get(id),
       n = a.n;
@@ -900,7 +910,7 @@ function soundMenu(id, at) {
         .filter(Boolean)
         .map((a) => (a.name.startsWith("Volume") ? { ...a, detail: Math.round(n.level * 100) + "%" } : a)),
     };
-  }, at);
+  });
 }
 function removeView() {
   const id = view,
@@ -1133,9 +1143,9 @@ function actionPage() {
   }
   return { title: data.name, caption: "Score", items: [addSpan, addPart, here, unroll, changeName, slice] };
 }
-function actions(at) {
+function actions() {
   if (drag || travel || transition) return;
-  wheel.push(actionPage, at ?? (!arranged && data.sections.length ? geo?.box : undefined));
+  wheel.push(actionPage);
 }
 function addSection(copy = false) {
   let id;
@@ -1447,7 +1457,7 @@ function hints() {
           : title(o.id) + "   ·   Click to open   ·   Shift-click to cue";
   }
   if (!data.sections.length) t = "Start with a section or a sound   ·   Q for all choices";
-  if (hover?.hub) t = "Click for actions   ·   Shift-click to listen";
+  if (hover?.hub) t = "Hold for actions   ·   Shift-click to listen";
   if (
     !arranged &&
     data.sections.length &&
@@ -1459,7 +1469,7 @@ function hints() {
     !selection &&
     !slicing
   ) {
-    t = "Center or Q for actions  ·  Shift-drag across " + axis().unit + "s  ·  Space plays";
+    t = "Hold center or Q for actions  ·  Shift-drag across " + axis().unit + "s  ·  Space plays";
   }
   const control = drag?.control ?? hover?.control;
   if (control && item()?.patch) t = controlTip(control.kind, item().knobs);
@@ -1487,10 +1497,11 @@ function hints() {
           : tracing
             ? "Tap a step to trace · Tap a circle to follow"
             : item()
-              ? "Hold a note for actions · Hold and sweep to slice"
+              ? "Hold center for actions · Hold a note to edit"
               : "Tap to enter · Hold and sweep to slice";
     }
   }
+  if (hover?.hub && touchDevice) t = "Hold the center, slide to an action and lift";
   $("hints").textContent = toast || t;
 }
 function hit(p) {
@@ -1722,47 +1733,44 @@ function holdContact(e) {
           ),
         ],
       };
-    }, point(e));
+    });
     return;
   }
   if (h.cell || h.lane || h.corner || h.r || h.id !== view) {
     const id = h.id;
     const part = model.table.has(id);
-    wheel.push(
-      () => ({
-        title: title(id),
-        caption: "Navigate",
-        items: [
-          doOnce(
-            "Open",
-            "o",
-            () => {
-              arranged = false;
-              go(id);
-              sync();
-            },
-            mint,
-          ),
-          doOnce(
-            "Play here",
-            "h",
-            () => {
-              if (h.bar === undefined) return cue(id);
-              if (loop && scope()?.id !== id) {
-                loop = false;
-                publish();
-              }
-              audio.play(h.bar);
-            },
-            gold,
-          ),
-          part && doOnce(pins.includes(id) ? "Unpin" : "Pin", "p", () => pin(id)),
-          part && !h.corner && adjust("Larger", "=", () => resizePart(id, 1.2)),
-          part && !h.corner && adjust("Smaller", "-", () => resizePart(id, 1 / 1.2)),
-        ],
-      }),
-      point(e),
-    );
+    wheel.push(() => ({
+      title: title(id),
+      caption: "Navigate",
+      items: [
+        doOnce(
+          "Open",
+          "o",
+          () => {
+            arranged = false;
+            go(id);
+            sync();
+          },
+          mint,
+        ),
+        doOnce(
+          "Play here",
+          "h",
+          () => {
+            if (h.bar === undefined) return cue(id);
+            if (loop && scope()?.id !== id) {
+              loop = false;
+              publish();
+            }
+            audio.play(h.bar);
+          },
+          gold,
+        ),
+        part && doOnce(pins.includes(id) ? "Unpin" : "Pin", "p", () => pin(id)),
+        part && !h.corner && adjust("Larger", "=", () => resizePart(id, 1.2)),
+        part && !h.corner && adjust("Smaller", "-", () => resizePart(id, 1 / 1.2)),
+      ],
+    }));
     return;
   }
   actions();
@@ -1792,7 +1800,7 @@ function pointerDown(e, sweep) {
   if (!data.sections.length) {
     if (h?.voice !== undefined) newPart(h.voice);
     else if (h?.section) addSection();
-    else actions(p);
+    else actions();
     return;
   }
   if (h?.control && item()?.patch) {
@@ -1818,7 +1826,7 @@ function pointerDown(e, sweep) {
     return;
   }
   if (h?.corner) {
-    if (h.role === "Sound") return soundMenu(h.id, h);
+    if (h.role === "Sound") return soundMenu(h.id);
     if (e.button === 2) return pin(h.id);
     if (shift) {
       if (h.bar === undefined) return cue(h.id);
@@ -1834,8 +1842,8 @@ function pointerDown(e, sweep) {
     go(h.target ?? h.id);
     return;
   }
-  if (!h && e.button === 2) return actions(p);
-  if (h?.hub && !shift) return actions();
+  if (!h && e.button === 2) return actions();
+  if (h?.hub && !shift) return e.button === 2 ? actions() : undefined;
   if (!h) {
     if (trail.length && !selection) {
       collapse(trail.at(-1));
@@ -2116,6 +2124,23 @@ sky.onwheel = (e) => {
 };
 sky.oncontextmenu = (e) => e.preventDefault();
 const cancelPointers = pointers(sky, {
+  hub: (e) =>
+    (e.type === "pointermove" || e.button === 0) &&
+    !e.shiftKey &&
+    !drag &&
+    !transition &&
+    !travel &&
+    !!contactHit(e)?.hub,
+  openWheel() {
+    $("phrase").blur();
+    hover = null;
+    actions();
+    wake();
+    return wheel.begin();
+  },
+  steer: wheel.aim,
+  choose: wheel.release,
+  dismiss: wheel.close,
   ready: () => !source.unfinished() && !transition && !travel && !drag && !wheel.visible(),
   start: pointerDown,
   move: pointerMove,
@@ -2161,7 +2186,7 @@ function input(p) {
 }
 globalThis.onkeydown = (e) => {
   if (e.target.tagName === "INPUT" || e.repeat || e.isComposing) return;
-  if (e.key === "Escape" && drag) {
+  if (e.key === "Escape" && (drag || wheel.steering())) {
     cancelPointers();
     return;
   }
@@ -2179,6 +2204,7 @@ globalThis.onkeydown = (e) => {
   if (drag) return;
   if (e.key === "`" && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
+    if (wheel.visible()) wheel.close();
     toggleSource();
     return;
   }

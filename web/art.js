@@ -433,9 +433,10 @@ export function draw(o, g, state, big = false) {
       type(label(name), x, y, ink, clamp((r * 0.87) / Math.max(7, name.length), 11, 26), sans, 570);
       type(sub, x, y + r * 0.125, soft, clamp(r * 0.05, 9, 12));
     });
-    alpha(stage(g, 0.52, 0.97), () =>
-      type(name + "  ·  " + sub, x, y - g.box.h / 2 - 38, ink, 14, sans, 550, 0, true),
-    );
+    if (!document.body.classList.contains("choosing"))
+      alpha(stage(g, 0.52, 0.97), () =>
+        type(name + "  ·  " + sub, x, y - g.box.h / 2 - 38, ink, 14, sans, 550, 0, true),
+      );
   } else if (!o.corner) {
     const chars = o.compact ? Math.max(3, Math.floor(o.compact / 7) - 1) : 19;
     type(

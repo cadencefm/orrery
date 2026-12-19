@@ -265,3 +265,20 @@ test("a blank sketch can author an instrument and keep it through reload", async
   await page.locator("#source-instrument").click();
   await expect(editor).toHaveValue(text);
 });
+
+test("center hold works with a mouse, Escape cancels, and Q keeps its keys", async ({ page }) => {
+  await openCrossings(page);
+  const { width, height } = await page.locator("#sky").boundingBox();
+  await page.mouse.move(width / 2, height * 0.512);
+  await page.mouse.down();
+  await expect(page.locator("#orbit-menu")).toBeVisible();
+  await page.mouse.move(width / 2, height * 0.512 + 130);
+  await expect(page.locator(".readout")).toHaveText("Unroll");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator("#orbit-menu")).toBeHidden();
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "orbit");
+  await page.keyboard.press("q");
+  await page.keyboard.press("u");
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "grid");
+});
