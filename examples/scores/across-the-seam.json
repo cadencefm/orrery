@@ -1,0 +1,16 @@
+{
+  "rotate": -240,
+  "of": {
+    "layer": [
+      {
+        "sequence": [
+          { "extent": 360, "value": { "note": 60 } },
+          { "extent": 120, "value": { "note": 67 } },
+          { "rest": 480 }
+        ]
+      },
+      { "sequence": [{ "extent": 480, "value": true }, { "extent": 480, "value": false }] },
+      { "sequence": [{ "extent": 360, "trigger": true }, { "extent": 600, "trigger": true }] }
+    ]
+  }
+}

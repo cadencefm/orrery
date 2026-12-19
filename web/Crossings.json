@@ -1,5 +1,5 @@
 {
-  "name": "Untitled",
+  "name": "Crossings",
   "bpm": 112,
   "sections": [
     { "id": "s1", "name": "Section 1", "bars": 2, "parts": ["p2", "p3", "p4", "p5"] },
@@ -8,94 +8,51 @@
   "nodes": [
     {
       "id": "p2",
-      "voice": 9,
-      "length": 16,
       "name": "Glass 1",
-      "notes": {
-        "0": { "notes": [60], "velocity": 0.76, "len": 1.4 },
-        "2": { "notes": [67], "velocity": 0.76, "len": 1.4 },
-        "3": { "notes": [70], "velocity": 0.76, "len": 1.4 },
-        "5": { "notes": [75], "velocity": 0.76, "len": 1.4 },
-        "6": { "notes": [72], "velocity": 0.76, "len": 1.4 },
-        "8": { "notes": [65], "velocity": 0.76, "len": 1.4 },
-        "10": { "notes": [69], "velocity": 0.76, "len": 1.4 },
-        "11": { "notes": [72], "velocity": 0.76, "len": 1.4 },
-        "13": { "notes": [74], "velocity": 0.76, "len": 1.4 },
-        "15": { "notes": [70], "velocity": 0.76, "len": 1.4 }
-      },
-      "phase": 0,
+      "voice": 9,
       "level": 0.76,
-      "mute": false
+      "mute": false,
+      "source": "glass = [C4 . G4 Bb4 . Eb5 C5 . | F4 . A4 C5 . D5 . Bb4]"
     },
     {
       "id": "p3",
-      "voice": 10,
-      "length": 8,
       "name": "Reverse 2",
-      "notes": {},
-      "phase": 0,
+      "voice": 10,
       "level": 0.76,
       "mute": false,
-      "input": { "a": "p2", "mode": "reverse", "start": 0, "count": 8 },
-      "shift": 0
+      "source": "mirror = glass | cut 0 8 | reverse"
     },
     {
       "id": "p4",
-      "voice": 3,
-      "length": 16,
       "name": "Sub bass 3",
-      "notes": {
-        "0": { "notes": [36], "velocity": 0.76, "len": 1.4 },
-        "3": { "notes": [43], "velocity": 0.76, "len": 1.4 },
-        "6": { "notes": [48], "velocity": 0.76, "len": 1.4 },
-        "8": { "notes": [41], "velocity": 0.76, "len": 1.4 },
-        "11": { "notes": [36], "velocity": 0.76, "len": 1.4 },
-        "14": { "notes": [46], "velocity": 0.76, "len": 1.4 }
-      },
-      "phase": 0,
+      "voice": 3,
       "level": 0.76,
-      "mute": false
+      "mute": false,
+      "source": "bass = [C2 . . G2 . . C3 . | F2 . . C2 . . Bb2 .]"
     },
     {
       "id": "p5",
-      "voice": 0,
-      "length": 16,
       "name": "Meet 4",
-      "notes": {},
-      "phase": 0,
+      "voice": 0,
       "level": 0.76,
       "mute": false,
-      "input": { "a": "p4", "mode": "meet", "start": 0, "count": 16, "b": "p2" },
-      "shift": 0
+      "source": "meet = bass | cut 0 16 | mask glass"
     },
     {
       "id": "p7",
-      "voice": 6,
-      "length": 16,
       "name": "Strings 5",
-      "notes": {
-        "0": { "notes": [65], "velocity": 0.76, "len": 1.4 },
-        "3": { "notes": [72], "velocity": 0.76, "len": 1.4 },
-        "5": { "notes": [69], "velocity": 0.76, "len": 1.4 },
-        "8": { "notes": [67], "velocity": 0.76, "len": 1.4 },
-        "12": { "notes": [63], "velocity": 0.76, "len": 1.4 },
-        "14": { "notes": [60], "velocity": 0.76, "len": 1.4 }
-      },
-      "phase": 0,
+      "voice": 6,
       "level": 0.76,
-      "mute": false
+      "mute": false,
+      "source": "strings = [F4 . . C5 . A4 . . | G4 . . . Eb4 . C4 .]"
     },
     {
       "id": "p8",
-      "voice": 7,
-      "length": 16,
       "name": "Weave 6",
-      "notes": {},
-      "phase": 0,
+      "voice": 7,
       "level": 0.76,
       "mute": false,
-      "input": { "a": "p7", "mode": "weave", "start": 0, "count": 16, "b": "p3" },
-      "shift": 0
+      "source": "weave = strings | cut 0 16 | prefer mirror"
     }
   ],
   "serial": 8

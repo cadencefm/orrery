@@ -1,0 +1,12 @@
+{
+  "layer": [
+    { "extent": 960, "value": { "note": 60 } },
+    { "extent": 960, "value": { "note": 64 } },
+    {
+      "layer": [
+        { "sequence": [{ "rest": 12 }, { "extent": 492, "value": { "note": 67, "velocity": 0.8 } }] },
+        { "sequence": [{ "rest": 468 }, { "extent": 492, "value": { "note": 69 } }] }
+      ]
+    }
+  ]
+}

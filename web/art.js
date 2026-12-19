@@ -1,5 +1,6 @@
 import { clamp, dist, mix, projection, TAU } from "./bend.js";
-import { drums, inputs } from "./garden.js";
+import { cycleFor, oscillator } from "./compiled/sound.js";
+import { drums, inputs, stepAt, strikeAt } from "./garden.js";
 import { instruments, mod, pitchName } from "./score.js";
 
 const c = document.getElementById("sky").getContext("2d");
@@ -140,7 +141,17 @@ export const noteZ = (h, i, base) =>
 export const radial = (o, t, r) => ({ x: o.x + Math.sin(t * TAU) * r, y: o.y - Math.cos(t * TAU) * r });
 export const direction = (o, p) => Math.atan2(p.x - o.x, o.y - p.y) / TAU;
 export function dial(o) {
-  return projection({ ...o, w: Math.min(innerWidth * 0.49, o.r * 3.24), h: o.r * 1.38 }, o.bend ?? 0);
+  return projection(
+    {
+      ...o,
+      w:
+        o.main && document.body.classList.contains("vertical")
+          ? innerWidth * 0.88
+          : Math.min(innerWidth * 0.49, o.r * 3.24),
+      h: o.r * 1.38,
+    },
+    o.bend ?? 0,
+  );
 }
 const heat = (p) =>
   ["#80c3fb", "#a29ef5", "#c495ef", "#f1a8c9", "#faca91"][clamp(Math.floor((p - 51) / 7), 0, 4)];
@@ -208,6 +219,9 @@ function trace(g, slots, i, base, big, play, edits = {}, phase = 0, shadow = [])
 function spanColor(model, s) {
   return s.children ? gold : hues[model.sections.indexOf(s) % hues.length];
 }
+export function partPhase(part, pos) {
+  return pos >= part.start && pos < part.end ? stepAt(part, (pos - part.start) * 16) / part.length : -1;
+}
 export function draw(o, g, state, big = false) {
   const { x, y, r, id } = o;
   const { hover, model, playing, pos, selection, cursor, base } = state;
@@ -219,11 +233,10 @@ export function draw(o, g, state, big = false) {
   const color = o.color ?? gold;
   const timing = item ?? span;
   const ticks = (pos - timing.start) * 16;
-  const play =
-    pos >= timing.start && pos < timing.end
-      ? item
-        ? mod(ticks + (item.n.entry ?? 0), item.length) / item.length
-        : ticks / 16 / (timing.end - timing.start)
+  const play = item
+    ? partPhase(item, pos)
+    : pos >= timing.start && pos < timing.end
+      ? (pos - timing.start) / (timing.end - timing.start)
       : -1;
   const on = play >= 0 && playing;
   c.save();
@@ -235,7 +248,7 @@ export function draw(o, g, state, big = false) {
   rail(g, 1, color + (hot || on ? "fb" : "91"), hot ? 2 : 1.1);
   rail(g, -1, color + "66");
   let name = item?.n.name ?? span.name;
-  let top = item ? instruments[item.n.voice].name : sec ? "Section" : id === "root" ? "Score" : "Passage",
+  let top = item ? model.mix[item.n.id].name : sec ? "Section" : id === "root" ? "Score" : "Passage",
     sub = item ? item.length + " steps" : span.bars + (span.bars === 1 ? " bar" : " bars");
   if (item) {
     const { n, length } = item;
@@ -307,9 +320,7 @@ export function draw(o, g, state, big = false) {
           for (const part of layers) {
             if (part.n.mute) continue;
             for (let k = j; k < j + width; k++) {
-              weight +=
-                (part.slots[(k + (part.n.entry ?? 0)) % part.length]?.velocity ?? 0) *
-                (part.n.accents?.[k] ?? 1);
+              weight += (strikeAt(part, k)?.velocity ?? 0) * (part.n.accents?.[k] ?? 1);
             }
           }
           if (!weight) continue;
@@ -332,7 +343,7 @@ export function draw(o, g, state, big = false) {
       rail(g, z, clr + "60", 1);
       alpha(part.n.mute ? 0.19 : 1, () => {
         for (let j = 0; j < sec.bars * 16; j++) {
-          const h = part.slots[(j + (part.n.entry ?? 0)) % part.length];
+          const h = strikeAt(part, j);
           if (!h || part.n.accents?.[j] === 0) continue;
           if (big) {
             timeDot(
@@ -426,8 +437,17 @@ export function draw(o, g, state, big = false) {
       type(name + "  ·  " + sub, x, y - g.box.h / 2 - 38, ink, 14, sans, 550, 0, true),
     );
   } else if (!o.corner) {
-    type(label(name), x, y + r + 16, hot ? gold : ink, 13, sans, 560);
-    type(o.caption ?? top, x, y + r + 33, color, 10, mono);
+    const chars = o.compact ? Math.max(3, Math.floor(o.compact / 7) - 1) : 19;
+    type(
+      name.length > chars ? name.slice(0, chars - 1) + "…" : name,
+      x,
+      y + r + 16,
+      hot ? gold : ink,
+      o.compact ? 11 : 13,
+      sans,
+      560,
+    );
+    if (!o.compact) type(o.caption ?? top, x, y + r + 33, color, 10, mono);
   }
   c.restore();
 }
@@ -573,7 +593,7 @@ export function curl(g, state, p, grab) {
       rail(lifted, z, color + "50");
       for (let j = 0; j < count * 16; j++) {
         const k = start * 16 + j;
-        if (a.slots[(k + (a.n.entry ?? 0)) % a.length] && !a.n.mute && a.n.accents?.[k] !== 0) {
+        if (strikeAt(a, k) && !a.n.mute && a.n.accents?.[k] !== 0) {
           dot(...xy(point(j / (count * 16), z)), 1.7, color);
         }
       }
@@ -597,14 +617,22 @@ export function targetRing(orbit, selected) {
   c.restore();
 }
 export function welcome(W, H) {
-  const center = { x: W / 2, y: H * 0.48 },
-    r = Math.min(W * 0.218, H * 0.253);
+  const small = W < 610,
+    center = { x: W / 2, y: H * 0.5 },
+    r = Math.min(W * (small ? 0.355 : 0.218), H * 0.253);
   glow(center.x, center.y, r * 1.57, lavender, 0.08);
   dot(center.x, center.y, r, soft + "31", 1);
   dot(center.x, center.y, r * 0.84, soft + "1a", 1);
   for (let j = 0; j < 64; j++) line(radial(center, j / 64, r * 0.95), radial(center, j / 64, r), soft + "3a");
-  type("Orrery", center.x, center.y - 17, ink, 44, sans, 560, -1.5);
-  type("Begin   ·   Q", center.x, center.y + 26, gold, 14, sans);
+  type("Orrery", center.x, center.y - 17, ink, small ? 30 : 44, sans, 560, -1.5);
+  type(
+    document.body.classList.contains("touch") ? "Tap to begin" : "Begin   ·   Q",
+    center.x,
+    center.y + 26,
+    gold,
+    14,
+    sans,
+  );
   const seed = radial(center, 0, r);
   glow(seed.x, seed.y, 70, gold, 0.2);
   dot(seed.x, seed.y, 39, "#171f2d");
@@ -624,7 +652,15 @@ export function welcome(W, H) {
         dot(...xy(radial(p, j / 8, [21, 28, 19, 22, 18, 27, 16, 20][(i + j) % 8])), 2.6, col);
       }
       type("+", p.x, p.y, ink, 21);
-      type(instruments[voice].name, p.x + (i < 2 ? 95 : -95), p.y, col, 16, sans, 560);
+      type(
+        instruments[voice].name,
+        small ? p.x : p.x + (i < 2 ? 95 : -95),
+        small ? p.y + 59 : p.y,
+        col,
+        small ? 13 : 16,
+        sans,
+        560,
+      );
       return { ...p, voice, r: 51 };
     }),
   ];
@@ -705,9 +741,18 @@ export function arrange(state, w, h) {
   const left = w * 0.154,
     top = 127,
     dx = (w - left - 42) / model.bars.length;
-  const voices = Array.from(new Set([...model.table.values()].map((a) => a.n.voice))).sort((a, b) => a - b);
+  const laneKey = (part) => (part.patch ? part.patch.name : part.n.voice);
+  const voices = Array.from(new Set([...model.table.values()].map(laneKey))).sort((a, b) =>
+    typeof a === "number" && typeof b === "number"
+      ? a - b
+      : typeof a === "number"
+        ? -1
+        : typeof b === "number"
+          ? 1
+          : a.localeCompare(b),
+  );
   const laneCount = voices.map((i) =>
-    Math.max(...model.sections.map((s) => s.parts.filter((id) => model.table.get(id).n.voice === i).length)),
+    Math.max(...model.sections.map((s) => s.parts.filter((id) => laneKey(model.table.get(id)) === i).length)),
   );
   const count = laneCount.reduce((a, b) => a + b, 0) || 1;
   const row = (h - top - 125) / count;
@@ -718,17 +763,17 @@ export function arrange(state, w, h) {
     for (let k = 0; k < laneCount[j]; k++) {
       const y = top + row * (lane + 0.5);
       type(
-        instruments[i].name + (laneCount[j] > 1 ? " " + (k + 1) : ""),
+        (typeof i === "number" ? instruments[i].name : i) + (laneCount[j] > 1 ? " " + (k + 1) : ""),
         left * 0.51,
         y,
-        tint(i),
+        typeof i === "number" ? tint(i) : mint,
         clamp(row * 0.5, 9, 14),
         sans,
         590,
       );
       line({ x: left, y }, { x: w - 42, y }, tint(i) + "36");
       for (const s of model.sections) {
-        const id = s.parts.filter((key) => model.table.get(key).n.voice === i)[k];
+        const id = s.parts.filter((key) => laneKey(model.table.get(key)) === i)[k];
         if (!id) continue;
         lanes.set(id, lane);
         cells.push({ id, x: left + s.start * dx, y: y - row / 2, w: s.bars * dx, h: row });
@@ -806,7 +851,7 @@ export function drawBranch(o, state) {
     dot(u, v, rr, col + (lit ? "f8" : "a1"), lit ? 1.65 : 1);
     const p = { x: u, y: v };
     if (part) {
-      const phase = mod((state.pos - part.start) * 16 + (part.n.entry ?? 0), part.length) / part.length;
+      const phase = stepAt(part, (state.pos - part.start) * 16) / part.length;
       const on = state.playing && state.pos >= part.start && state.pos < part.end;
       const marks = state.marks?.get(ch.id);
       for (let j = 0; j < part.length; j++) {
@@ -895,7 +940,7 @@ export function drawMoon(o, state) {
   const hot = hover?.role === role;
   const tone = part ? tint(part.n.voice) : spanColor(model, span);
   const g = dial(o);
-  const voice = part && instruments[part.n.voice];
+  const voice = part && model.mix[part.n.id];
   const sound = role === "Sound";
   const name = sound ? voice.name : (part?.n.name ?? span?.name);
   c.save();
@@ -908,26 +953,38 @@ export function drawMoon(o, state) {
       pos >= part.start &&
       pos < part.end &&
       !n.mute &&
-      part.slots[mod(beat + (n.entry ?? 0), part.length)] &&
+      strikeAt(part, beat) &&
       n.accents?.[beat] !== 0;
     dot(x, y, r, "#0f192b");
     dot(x, y, r, tone + "62", 1);
     dot(x, y, r * 0.81, tone + "38", 1);
     rail(g, 0.77, n.mute ? soft : tone, 2.1, 0, n.level / 1.5);
     if (live) glow(x, y, r, tone, 0.34);
-    for (let strand = -1; strand <= 1; strand++) {
+    if (part.patch) {
+      const step = Math.floor(stepAt(part, live ? beat : 0)),
+        tone = part.patch.tone;
+      const note = part.slots[step]?.notes[0] ?? 60;
+      const cycle = cycleFor(tone, (tone.ratio * 440 * 2 ** ((note - 69) / 12)) / state.rate);
       c.beginPath();
-      for (let j = 0; j <= 72; j++) {
-        const t = j / 72;
-        const fall = drums(n.voice) ? (1 - t) ** 2 : Math.sin(t * Math.PI);
-        const wave = Math.sin(t * TAU * (drums(n.voice) ? 5 : 2) + strand * 0.65);
-        const px = x + (t - 0.5) * r * 1.35,
-          py = y + wave * fall * r * (live ? 0.4 : 0.3);
-        if (!j) c.moveTo(px, py);
-        else c.lineTo(px, py);
+      for (let j = 0; j <= 96; j++) {
+        const t = j / 96;
+        c.lineTo(x + (t - 0.5) * r * 1.35, y - r * 0.28 * oscillator(tone, cycle, step, t));
       }
-      stroke(n.mute ? soft : strand ? tone + "62" : tone, strand ? 0.85 : 1.8);
-    }
+      stroke(n.mute ? soft : mint, 1.6);
+    } else
+      for (let strand = -1; strand <= 1; strand++) {
+        c.beginPath();
+        for (let j = 0; j <= 72; j++) {
+          const t = j / 72;
+          const fall = drums(n.voice) ? (1 - t) ** 2 : Math.sin(t * Math.PI);
+          const wave = Math.sin(t * TAU * (drums(n.voice) ? 5 : 2) + strand * 0.65);
+          const px = x + (t - 0.5) * r * 1.35,
+            py = y + wave * fall * r * (live ? 0.4 : 0.3);
+          if (!j) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        stroke(n.mute ? soft : strand ? tone + "62" : tone, strand ? 0.85 : 1.8);
+      }
   } else {
     draw({ ...o, color: tone }, g, state);
     if (span?.children && !o.bend) {
@@ -956,6 +1013,11 @@ export function drawMoon(o, state) {
   }
   if (hot) dot(x, y, r + 7, tone + "aa", 1);
   c.globalAlpha *= clamp(((o.fade ?? 1) - 0.65) / 0.35);
+  if (innerWidth < 650 || innerHeight < 540) {
+    type(role, x, y + r + 12, tone, 10, mono);
+    c.restore();
+    return;
+  }
   const side = x < innerWidth / 2 ? 1 : -1;
   const tx = x + side * (r + 15);
   c.textAlign = side > 0 ? "left" : "right";

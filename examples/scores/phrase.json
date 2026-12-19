@@ -1,0 +1,67 @@
+{
+  "layer": {
+    "pitch": {
+      "sequence": [
+        {
+          "extent": 480,
+          "value": {
+            "note": 62
+          }
+        },
+        {
+          "extent": 480,
+          "value": {
+            "note": 65
+          }
+        },
+        {
+          "extent": 480,
+          "value": {
+            "note": 69
+          }
+        },
+        {
+          "extent": 480,
+          "value": {
+            "note": 72
+          }
+        },
+        {
+          "extent": 480,
+          "value": {
+            "note": 70
+          }
+        },
+        {
+          "extent": 480,
+          "value": {
+            "note": 69
+          }
+        },
+        {
+          "extent": 480,
+          "value": {
+            "note": 65
+          }
+        },
+        {
+          "extent": 480,
+          "value": {
+            "note": 64
+          }
+        }
+      ]
+    },
+    "gate": {
+      "extent": 3840,
+      "value": true
+    },
+    "strike": {
+      "repeat": 4,
+      "of": {
+        "extent": 960,
+        "trigger": true
+      }
+    }
+  }
+}

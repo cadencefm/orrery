@@ -1,3 +1,5 @@
+import { amplitude, cycleFor, echoTime, feedback, oscillator, Room } from "./compiled/sound.js";
+
 // One render path for the worklet and WAV. Fractional bar time survives tempo changes.
 const tau = 2 * Math.PI;
 function saw(p, d) {
@@ -15,9 +17,10 @@ export class Engine {
   constructor(rate) {
     this.sr = rate;
     this.voices = Array.from({ length: 64 }, () => ({ live: false, t: 0 }));
-    this.echoL = new Float32Array(rate);
-    this.echoR = new Float32Array(rate);
+    this.echoL = new Float32Array(Math.ceil(rate * echoTime(40)) + 1);
+    this.echoR = new Float32Array(Math.ceil(rate * echoTime(40)) + 1);
     this.ptr = 0;
+    this.room = new Room(rate);
     this.barUnits = rate * 240;
     this.phase = 0;
     this.previous = -1;
@@ -76,7 +79,7 @@ export class Engine {
   hit(h, preview = false) {
     if (!preview && !this.audible(h.i)) return;
     const inst = this.song.mix[h.i] ?? this.song.mix[0];
-    const k = inst.sound;
+    const k = inst.patch ? "patch" : inst.sound;
     if (k === 3 && !preview) this.duck = 1;
     for (let j = 0; j < h.notes.length; j++) {
       const pitch = h.notes[j];
@@ -96,6 +99,12 @@ export class Engine {
       v.tail = 0;
       v.gate = (h.len * 240) / this.song.bpm;
       v.step = (440 * 2 ** ((pitch - 69) / 12)) / this.sr;
+      v.patch = inst.patch;
+      if (v.patch) {
+        v.step *= v.patch.tone.ratio;
+        v.cycle = cycleFor(v.patch.tone, v.step);
+        v.index = h.step ?? 0;
+      } else v.cycle = undefined;
       v.pitch = Math.min(2, Math.max(0.6, 2 ** ((pitch - (k === 3 ? 36 : 50)) / 12)));
       v.amp = (h.velocity * (preview ? 0.72 : 1)) / Math.sqrt(h.notes.length);
       v.ph = 0;
@@ -125,6 +134,11 @@ export class Engine {
     let level = 0,
       y = 0;
     switch (k) {
+      case "patch": {
+        level = amplitude(v.patch.envelope, t);
+        y = d < 0.48 ? 0.24 * oscillator(v.patch.tone, v.cycle, v.index, t * this.sr * d) : 0;
+        break;
+      }
       case 0:
       case 7: {
         const attack = Math.min(1, t * 550);
@@ -238,7 +252,12 @@ export class Engine {
       v.tail *= 0.976;
       level *= v.tail;
     }
-    if ((level < 0.00035 && t > 0.025) || t > 6 || (v.tail && v.tail < 0.0001)) v.live = false;
+    if (
+      (v.patch ? t >= v.patch.envelope.attack + v.patch.envelope.decay : level < 0.00035 && t > 0.025) ||
+      t > 6 ||
+      (v.tail && v.tail < 0.0001)
+    )
+      v.live = false;
     return y * level * v.amp;
   }
   block(left, right, report) {
@@ -246,7 +265,7 @@ export class Engine {
     const { bars, bpm, mix } = this.song;
     const units = this.barUnits,
       len = this.echoL.length,
-      delay = Math.floor((this.sr * 45) / bpm);
+      delay = Math.floor(this.sr * echoTime(bpm));
     let peakL = 0,
       peakR = 0;
     for (let n = 0; n < left.length; n++) {
@@ -286,7 +305,8 @@ export class Engine {
       let l = 0,
         r = 0,
         sl = 0,
-        sr = 0;
+        sr = 0,
+        room = 0;
       for (let a = 0; a < this.voices.length; a++) {
         const v = this.voices[a];
         if (!v.live) continue;
@@ -299,12 +319,16 @@ export class Engine {
         r += amp * v.pr;
         sl += amp * v.pl * m.send;
         sr += amp * v.pr * m.send;
+        if (m.room) room += amp * (v.pl + v.pr) * m.room;
       }
+      this.room.sample(room);
+      l += this.room.left;
+      r += this.room.right;
       const i = (this.ptr + len - delay) % len;
       this.l += (this.echoL[i] - this.l) * 0.39;
       this.r += (this.echoR[i] - this.r) * 0.39;
-      this.echoL[this.ptr] = sl + this.r * 0.44;
-      this.echoR[this.ptr] = sr + this.l * 0.44;
+      this.echoL[this.ptr] = sl + this.r * feedback;
+      this.echoR[this.ptr] = sr + this.l * feedback;
       this.ptr = (this.ptr + 1) % len;
       this.gain += (this.gainTarget - this.gain) * 0.003;
       l = (l + this.r * 0.84) * this.gain;

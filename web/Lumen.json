@@ -1,0 +1,24 @@
+{
+  "name": "Lumen",
+  "bpm": 92,
+  "sections": [
+    {
+      "id": "s1",
+      "name": "In step",
+      "bars": 2,
+      "parts": ["p2"]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "p2",
+      "name": "Seed",
+      "voice": 9,
+      "level": 1,
+      "mute": false,
+      "source": "seed = [D4 A4 C5 F4 | E5 D5 A4 C5 | G4 E4 F4 A4 | C4 G4 E4 C4]",
+      "instrument": "shape = phrase | contour\nlight = shape | rotate 0\nbeat = [x .]\n\nprism(pitch, strike) = {\n  pure = pitch | sine\n  reed = pitch | wave shape\n  tone = blend(pure, reed, light)\n  tone | gain (strike | envelope 7ms 920ms)\n}\n\nphrase | stretch 2 | prism beat\n  | delay 0.32 | reverb 0.18"
+    }
+  ],
+  "serial": 2
+}

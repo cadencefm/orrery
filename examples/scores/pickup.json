@@ -1,0 +1,21 @@
+{
+  "layer": [
+    { "extent": 3840, "value": { "note": 48 } },
+    {
+      "rotate": 3360,
+      "of": {
+        "sequence": [
+          {
+            "sequence": [
+              { "extent": 160, "value": { "note": 62 } },
+              { "extent": 160, "value": { "note": 64 } },
+              { "extent": 160, "value": { "note": 67 } },
+              { "extent": 3840, "value": { "note": 69 } }
+            ]
+          },
+          { "rest": 3360 }
+        ]
+      }
+    }
+  ]
+}

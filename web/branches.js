@@ -1,5 +1,5 @@
 import { inputs } from "./garden.js";
-import { groupNames, instruments } from "./score.js";
+import { groupNames } from "./score.js";
 
 // A folder is a projection of real uses. It never enters the song data.
 function folder(key, name, children) {
@@ -82,7 +82,7 @@ export function neighborhood(data, model, view, tracing, pins = []) {
   }
   function use(list, id) {
     const { s, n } = model.table.get(id);
-    const instrument = instruments[n.voice].name;
+    const instrument = model.mix[n.id].name;
     add(list, id, (main && s.id !== main.s.id ? s.name.slice(0, 11) + " · " : "") + instrument);
   }
   if (main && tracing) {
@@ -120,7 +120,7 @@ export function neighborhood(data, model, view, tracing, pins = []) {
         add(
           right,
           n.id,
-          "↳ " + n.input.mode + " · " + (owner === section ? instruments[n.voice].name : owner.name),
+          "↳ " + n.input.mode + " · " + (owner === section ? model.mix[n.id].name : owner.name),
         );
       }
     }

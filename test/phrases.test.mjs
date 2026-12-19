@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readProject } from "../language/document.ts";
 import {
   blank,
   compile,
@@ -121,7 +122,9 @@ test("Tidelines plays with its original timing, pitches, dynamics and instrument
 
 test("Crossings reaches two sections back through Weave and Reverse", async () => {
   const fs = await import("node:fs");
-  const data = JSON.parse(fs.readFileSync(new URL("../web/Crossings.json", import.meta.url), "utf8"));
+  const data = readProject(
+    JSON.parse(fs.readFileSync(new URL("../web/Crossings.json", import.meta.url), "utf8")),
+  );
   const model = compile(data);
   const trace = traceStep(model, "p8", 1);
   assert.deepEqual([...trace.get("p7")], [1]);

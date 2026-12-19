@@ -65,6 +65,9 @@ export function player(onBeat, onStrike, onError) {
       .catch(() => onError("Audio unavailable. Use localhost or HTTPS."));
   }
   return {
+    get rate() {
+      return ctx?.sampleRate ?? 48000;
+    },
     get playing() {
       return playing;
     },

@@ -6,6 +6,29 @@ consecutive visits so you can handle a stretch of music as one thing.
 
 The examples open in [Orrery](https://orrery.cadence.fm/).
 
+## Play by touch
+
+Try [Lumen](https://orrery.cadence.fm/?lumen) in portrait. Tap **Play** or tap
+the sky with two fingers to start and pause. The oscillator and envelope sit
+above the notes and the two sends below. On a wide screen they sit to the sides.
+
+- **Tap a step** to hear its note or add one in a rest. Drag toward the rim
+  to raise pitch, or toward the center to lower it. On the grid, drag vertically.
+- **Hold a step** until the hint changes. Lift for the note wheel. Change pitch
+  by a semitone, play louder or softer, erase, or restore inheritance.
+- **Hold and sweep** across steps, bars or visits to select them. Lift and use
+  **Actions → Pull out**, or keep dragging into open sky.
+- **Spread two fingers** to unroll. Pinch together to curl. Twist two fingers
+  on a part orbit to rotate the phrase one step at a time. **Undo** reverses
+  a whole gesture.
+- **Hold a nearby part** and lift to play from it, pin it or change its size.
+  Hold a section to cue it. Tap the center or **Actions** for the usual wheel.
+  Use the arrows in its hub for more choices.
+
+On phones, undo, redo, arrangement and source controls are along the bottom.
+The **Source** button opens the text. Tap the text itself to type. Use **Done**
+to dismiss it, or to restore the last valid definition if a draft is incomplete.
+
 ## Make a beat
 
 1. Open [a blank sketch](https://orrery.cadence.fm/?blank). If you've already made a sketch,
@@ -19,6 +42,56 @@ The examples open in [Orrery](https://orrery.cadence.fm/).
 Click the center of a ring, right-click open sky or press **Q** to see what you can
 do here. Use a petal's key or the arrows and Enter. **Esc** goes up one level.
 **Q** closes the wheel. Use **[** and **]** to page through long lists.
+
+## Play an instrument you can edit
+
+Open [Lumen](https://orrery.cadence.fm/?lumen) or choose **File → Lumen**.
+Press **Space**. The part called Seed supplies the melody and the shape of the
+oscillator. Drag a pitch outward and watch the wave in the upper left change.
+
+- **Oscillator** · Turn the gold dots around the wave to move its brightness
+  pattern forward or back without moving the notes.
+- **Envelope** · Drag right for a longer decay, up for a slower attack.
+- **Delay** and **Reverb** · Drag up to send more sound to either effect.
+  The diagrams show the repeat levels and the room’s decay.
+
+Click one of these circles to open its definition. The **Phrase** and
+**Instrument** buttons move between the notes and their sound. In the
+instrument, replace `[x .]` with `[. x]`. Listen for each strike a sixteenth
+later while the pitch ring keeps turning. **Esc** cancels a drag. **Undo**
+restores a completed gesture.
+
+To make your own, open a pitched part and choose **Listen… → Define sound**
+from its action wheel. You can also reach it from the Sound moon. Try changing
+`sine` to `triangle`. Selecting a catalog sound replaces the custom definition.
+Save JSON to keep the instrument with its phrase. When nearby parts occupy the
+sky, open **Source → Instrument** to focus on the signal controls. On very short screens you can edit the values in the text.
+
+See [instrument notation](spec/instruments.md) for the inputs and units.
+
+## Play the source
+
+Open [Crossings](https://orrery.cadence.fm/?crossings). Start playback with **Space**.
+Press **backtick** or click **Source** to open the definition of Glass 1. From a
+section or the score, choose a part in the panel. **Backtick** closes the panel again.
+
+- Drag the first note outward. Its pitch changes in the text. Select a pitch in
+  the text to locate its step on the ring. Press **U** with the canvas focused
+  to try the same gesture on the grid.
+- Change the first `C5` to a dot. Listen to what disappears from the answer.
+  Choose **Reverse 2** under **Used by**. Its eight steps come from the start
+  of Glass, including rests. **From** takes you back.
+- Change a note on the Reverse ring. The new `set` is local to Reverse.
+  Point to it and press **I** to inherit that step again.
+- Shift-drag a few steps into empty sky. Open the new part under **Used by**
+  to see its `cut`. **Undo** removes the extraction.
+
+While typing, **⌘/Ctrl + Enter** toggles playback. A complete definition plays as
+you edit. If it’s incomplete, the last valid music continues. **Esc** restores
+that definition. Undo and redo work across text and gesture edits. Save JSON
+to keep a copy of your changes to an example.
+
+See [phrase notation](spec/phrases.md) for the writing conventions.
 
 ## Shape a phrase
 

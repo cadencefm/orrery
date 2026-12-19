@@ -49,8 +49,7 @@ a browser session served under `/orrery/`.
 
 ## Static hosting
 
-Serve the **contents of [web/](web/)**. That directory is the complete site. It needs no
-bundler, server-side application, CDN or package installation. The editor, audio worklet,
+Run `npm run build` after installing the development dependencies, then serve the **contents of [web/](web/)**. The built site needs no bundler, server-side application, CDN or package installation on the host. The editor, audio worklet,
 export worker and example songs use relative URLs so the same files work at a domain root
 or under a project path. Include [LICENSE](LICENSE) with distributed copies.
 The Pages workflow serves it as `LICENSE.txt`.

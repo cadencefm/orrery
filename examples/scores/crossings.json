@@ -1,0 +1,112 @@
+{
+  "sequence": [
+    {
+      "layer": {
+        "opening": {
+          "repeat": 2,
+          "of": {
+            "layer": {
+              "pulse": {
+                "layer": {
+                  "strike": { "repeat": 16, "of": { "extent": 240, "trigger": true } },
+                  "gateTicks": { "extent": 3840, "value": 336 },
+                  "velocity": { "extent": 3840, "value": 0.76 }
+                }
+              },
+              "voices": {
+                "layer": {
+                  "glass": {
+                    "sequence": [
+                      {
+                        "layer": {
+                          "call": {
+                            "sequence": [
+                              { "extent": 240, "value": { "note": 60 } },
+                              { "rest": 240 },
+                              { "extent": 240, "value": { "note": 67 } },
+                              { "extent": 240, "value": { "note": 70 } },
+                              { "rest": 240 },
+                              { "extent": 240, "value": { "note": 75 } },
+                              { "extent": 240, "value": { "note": 72 } },
+                              { "rest": 240 }
+                            ]
+                          }
+                        }
+                      },
+                      { "extent": 240, "value": { "note": 65 } },
+                      { "rest": 240 },
+                      { "extent": 240, "value": { "note": 69 } },
+                      { "extent": 240, "value": { "note": 72 } },
+                      { "rest": 240 },
+                      { "extent": 240, "value": { "note": 74 } },
+                      { "rest": 240 },
+                      { "extent": 240, "value": { "note": 70 } }
+                    ]
+                  },
+                  "reverse": { "repeat": 2, "of": { "reverse": { "ref": "opening.voices.glass.call" } } },
+                  "bass": {
+                    "sequence": [
+                      { "extent": 240, "value": { "note": 36 } },
+                      { "rest": 480 },
+                      { "extent": 240, "value": { "note": 43 } },
+                      { "rest": 480 },
+                      { "extent": 240, "value": { "note": 48 } },
+                      { "rest": 240 },
+                      { "extent": 240, "value": { "note": 41 } },
+                      { "rest": 480 },
+                      { "extent": 240, "value": { "note": 36 } },
+                      { "rest": 480 },
+                      { "extent": 240, "value": { "note": 46 } },
+                      { "rest": 240 }
+                    ]
+                  },
+                  "meet": {
+                    "whenPresent": { "ref": "opening.voices.glass" },
+                    "take": { "ref": "opening.voices.bass" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "layer": {
+        "answer": {
+          "repeat": 2,
+          "of": {
+            "layer": {
+              "pulse": { "ref": "opening.pulse" },
+              "voices": {
+                "layer": {
+                  "strings": {
+                    "sequence": [
+                      { "extent": 240, "value": { "note": 65 } },
+                      { "rest": 480 },
+                      { "extent": 240, "value": { "note": 72 } },
+                      { "rest": 240 },
+                      { "extent": 240, "value": { "note": 69 } },
+                      { "rest": 480 },
+                      { "extent": 240, "value": { "note": 67 } },
+                      { "rest": 720 },
+                      { "extent": 240, "value": { "note": 63 } },
+                      { "rest": 240 },
+                      { "extent": 240, "value": { "note": 60 } },
+                      { "rest": 240 }
+                    ]
+                  },
+                  "weave": {
+                    "whenPresent": { "ref": "answer.voices.strings" },
+                    "take": { "ref": "answer.voices.strings" },
+                    "otherwise": { "ref": "opening.voices.reverse" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

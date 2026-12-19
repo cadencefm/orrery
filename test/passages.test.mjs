@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readProject } from "../language/document.ts";
 import { confluence } from "../web/confluence.js";
 import { Engine } from "../web/engine.js";
 import {
@@ -17,7 +18,8 @@ import {
 } from "../web/garden.js";
 import { forget, interval, moveSpan, ungroup, wrap } from "../web/sequences.js";
 
-const song = () => confluence(JSON.parse(readFileSync(new URL("../web/Crossings.json", import.meta.url))));
+const song = () =>
+  confluence(readProject(JSON.parse(readFileSync(new URL("../web/Crossings.json", import.meta.url)))));
 const sound = (model) =>
   model.bars.map((bar) => bar.map(({ i, step: _step, ...event }) => ({ ...event, mix: model.mix[i] })));
 test("Nested score events keep the playhead in absolute time", () => {

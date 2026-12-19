@@ -201,3 +201,67 @@
     left: 0;
   }
 }
+
+.pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.touch .pages {
+  gap: 0;
+}
+.touch #orbit-menu .pages button,
+.touch .retreat {
+  min-width: 42px;
+  min-height: 42px;
+  font-size: 14px;
+}
+.touch .pages span {
+  white-space: nowrap;
+  font-size: 11px;
+}
+.wheel.compact .petal {
+  min-width: 0;
+  width: 100px;
+  min-height: 46px;
+  padding: 5px 6px;
+  font-size: 13px;
+}
+.wheel.compact .petal span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wheel.compact .wheel-hub:not(.naming) {
+  width: clamp(105px, 34vw, 154px);
+  height: clamp(148px, 37vw, 170px);
+  gap: 3px;
+  padding: 6px 2px;
+}
+.wheel.compact .wheel-hub strong {
+  max-width: 92%;
+  font-size: 14px;
+  line-height: 1.15;
+}
+.wheel.compact .wheel-caption {
+  font-size: 10px;
+  max-width: 90%;
+}
+#orbit-menu .wheel.compact kbd {
+  display: none;
+}
+.wheel.compact .pages {
+  padding: 0;
+  gap: 0;
+}
+#orbit-menu .wheel.compact .pages button {
+  min-width: 39px;
+  padding: 0 7px;
+  font-size: 18px;
+}
+.wheel.compact .pages span {
+  font-size: 10px;
+}
+.wheel.compact .retreat {
+  padding: 3px 10px;
+  flex-shrink: 0;
+}
