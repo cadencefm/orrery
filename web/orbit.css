@@ -1,141 +1,3 @@
-#orbit-menu {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  background: radial-gradient(
-    ellipse 480px 360px at var(--x) var(--y),
-    #080e1bf0,
-    #090f1edc 55%,
-    #070d1894 80%,
-    #070d1850
-  );
-}
-.wheel {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  transform: scale(var(--scale));
-  --tone: #c3d3eb;
-}
-.orbit-path,
-.wheel-hub,
-.petal {
-  position: absolute;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-.orbit-path {
-  border: 1px solid #edcc944a;
-  pointer-events: none;
-  outline: 1px dashed #b2cbe233;
-  outline-offset: 9px;
-}
-.wheel-hub {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-direction: column;
-  text-align: center;
-  gap: 8px;
-  width: 164px;
-  height: 164px;
-  background: radial-gradient(ellipse at 50% 40%, #213046, #0e1828 84%);
-  border: 1px solid #cedff04d;
-  outline: 1px solid #9fcfe326;
-  outline-offset: 7px;
-  box-shadow: 0 0 57px #92bdd41a;
-}
-.wheel-caption {
-  font: 10px var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  color: #f4ce96;
-  max-width: 130px;
-}
-.wheel-hub strong {
-  font-weight: 600;
-  font-size: 17px;
-  max-width: 142px;
-  overflow-wrap: anywhere;
-  line-height: 1.18;
-}
-.wheel-hub strong,
-.wheel-caption {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.retreat,
-.pages {
-  font: 11px var(--mono);
-  color: #b1c4d8;
-  gap: 6px;
-  padding: 4px 7px;
-}
-.retreat {
-  border: 1px solid #b4c3d945;
-}
-.pages button {
-  padding: 0 12px;
-  font-size: 18px;
-}
-.petal {
-  left: var(--dx);
-  top: var(--dy);
-  padding: 8px 14px;
-  min-height: 45px;
-  min-width: 110px;
-  max-width: 148px;
-  gap: 10px;
-  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
-  border-radius: 30px;
-  background: linear-gradient(180deg, #1e3044, #101b2b);
-  color: var(--tone);
-  font-size: 14px;
-  font-weight: 560;
-  line-height: 1.14;
-  box-shadow: 0 6px 20px #0004;
-}
-.petal span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.petal kbd,
-.retreat kbd,
-#actions kbd {
-  color: inherit;
-  opacity: 0.75;
-  font: 11px var(--mono);
-}
-.petal:hover,
-.petal:focus-visible {
-  border-color: var(--tone);
-  color: #fff;
-  outline: none;
-  background: color-mix(in srgb, var(--tone) 19%, #112032);
-  box-shadow: 0 0 23px color-mix(in srgb, var(--tone) 25%, transparent);
-}
-.wheel-hub.naming {
-  width: 292px;
-  height: 184px;
-  border-radius: 88px;
-}
-.name-field {
-  padding: 7px;
-  width: 206px;
-  border: 1px solid #8faac9;
-  border-radius: 14px;
-  background: #0d1829;
-  color: #fff;
-  text-align: center;
-  font: 16px var(--sans);
-}
-.save-name {
-  color: #8fdfcb;
-  padding: 3px 12px;
-}
 #actions {
   border: 1px solid #edc99672;
   gap: 9px;
@@ -148,24 +10,6 @@
 }
 #actions[aria-expanded="true"] {
   background: #edc99622;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .petal {
-    animation: flower 0.19s ease-out both;
-  }
-  @keyframes flower {
-    from {
-      opacity: 0;
-      left: calc(var(--dx) * 0.76);
-      top: calc(var(--dy) * 0.76);
-    }
-    to {
-      opacity: 1;
-    }
-  }
-}
-.steady .petal {
-  animation: none;
 }
 #hints {
   padding-inline: 6vw;
@@ -201,67 +45,191 @@
     left: 0;
   }
 }
-
-.pages {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+#orbit-menu {
+  position: fixed;
+  inset: 0;
+  height: var(--height);
+  z-index: 5;
+  pointer-events: none;
 }
-.touch .pages {
-  gap: 0;
+.choosing #hints {
+  visibility: hidden;
 }
-.touch #orbit-menu .pages button,
-.touch .retreat {
-  min-width: 42px;
-  min-height: 42px;
-  font-size: 14px;
+.wheel {
+  --tone: #9fbcda;
 }
-.touch .pages span {
-  white-space: nowrap;
-  font-size: 11px;
+.moon {
+  --growth: 0;
+  --size: 32px;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  touch-action: none;
+  color: var(--tone);
 }
-.wheel.compact .petal {
-  min-width: 0;
-  width: 100px;
-  min-height: 46px;
-  padding: 5px 6px;
-  font-size: 13px;
+.moon:hover,
+.moon:focus-visible {
+  background: none;
 }
-.wheel.compact .petal span {
-  white-space: normal;
-  overflow-wrap: anywhere;
+.disc {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, color-mix(in srgb, var(--tone) 16%, #111b30), #0a1423 82%);
+  border: 1px solid color-mix(in srgb, var(--tone) 75%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 12%, transparent);
+  display: grid;
+  place-items: center;
+  transform: scale(calc(1 + 0.65 * var(--growth)));
+  transition:
+    transform 0.1s ease-out,
+    box-shadow 0.15s;
 }
-.wheel.compact .wheel-hub:not(.naming) {
-  width: clamp(105px, 34vw, 154px);
-  height: clamp(148px, 37vw, 170px);
-  gap: 3px;
-  padding: 6px 2px;
-}
-.wheel.compact .wheel-hub strong {
-  max-width: 92%;
-  font-size: 14px;
-  line-height: 1.15;
-}
-.wheel.compact .wheel-caption {
-  font-size: 10px;
-  max-width: 90%;
-}
-#orbit-menu .wheel.compact kbd {
+.disc .sign {
   display: none;
 }
-.wheel.compact .pages {
-  padding: 0;
-  gap: 0;
+.touch .disc .sign {
+  display: inline;
+  font: 600 15px system-ui;
 }
-#orbit-menu .wheel.compact .pages button {
-  min-width: 39px;
-  padding: 0 7px;
-  font-size: 18px;
+.disc .shortcut {
+  color: inherit;
+  margin: 0;
+  font: 12px var(--mono);
 }
-.wheel.compact .pages span {
-  font-size: 10px;
+.moon-name {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font: 550 12px / 1.1 system-ui;
+  white-space: nowrap;
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  text-shadow:
+    0 1px 3px #030913,
+    0 0 7px #020614,
+    0 0 12px #020614;
+  transform: translate(calc(-50% + var(--nudge)), calc(-50% + var(--side) * (27px + var(--growth) * 12px)));
+  transition: transform 0.1s ease-out;
 }
-.wheel.compact .retreat {
-  padding: 3px 10px;
+.moon.lit {
+  z-index: 2;
+  color: #fff7df;
+}
+.moon.lit .disc {
+  border-color: var(--tone);
+  box-shadow:
+    0 0 26px color-mix(in srgb, var(--tone) 48%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--tone) 32%, transparent);
+}
+.compact .moon {
+  --size: 26px;
+}
+.compact .moon-name {
+  font-size: 11px;
+  max-width: 84px;
+}
+.orbit-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 96vw;
+  white-space: nowrap;
+  color: var(--blue);
+  font-size: 13px;
+}
+.orbit-dock .readout {
+  color: var(--gold);
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.orbit-dock .number {
+  font: 11px var(--mono);
+}
+#orbit-menu .orbit-dock button {
+  color: #c4d5e5;
+  min-height: 44px;
+}
+.orbit-dock .page {
+  width: 42px;
   flex-shrink: 0;
+  font-size: 20px;
+}
+.orbit-dock .retreat {
+  flex-shrink: 0;
+}
+.naming {
+  position: absolute;
+  left: var(--x);
+  bottom: 56px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 28px;
+  border: 1px solid #99b7da80;
+  background: #101c2e;
+  pointer-events: auto;
+}
+.name-field {
+  width: min(206px, 58vw);
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 20px;
+  background: #101b2e;
+  font: 16px system-ui;
+  color: white;
+}
+.save-name {
+  color: #8fdfcb;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moon {
+    animation: appear 0.16s ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      scale: 0.7;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .disc,
+  .moon-name {
+    transition: none;
+  }
+}
+.rows .moon {
+  width: min(24vw, 110px);
+  gap: 4px;
+}
+.rows .moon .disc {
+  position: relative;
+  flex-shrink: 0;
+}
+.rows .moon-name {
+  position: static;
+  transform: none;
+  max-width: calc(100% - 34px);
+}
+.rows .moon.lit .disc {
+  transform: scale(1.25);
+}
+#orbit-menu.steering button,
+#orbit-menu.steering .moon-name {
+  pointer-events: none;
 }

@@ -12,6 +12,10 @@ Try [Lumen](https://orrery.cadence.fm/?lumen) in portrait. Tap **Play** or tap
 the sky with two fingers to start and pause. The oscillator and envelope sit
 above the notes and the two sends below. On a wide screen they sit to the sides.
 
+- **Hold the center** until the action moons appear. Slide toward a moon
+  and lift when it grows and lights up. You can release before the rim.
+  Slide back to the center and lift to cancel. For separate taps, lift in
+  the center without aiming, then tap a moon.
 - **Tap a step** to hear its note or add one in a rest. Drag toward the rim
   to raise pitch, or toward the center to lower it. On the grid, drag vertically.
 - **Hold a step** until the hint changes. Lift for the note wheel. Change pitch
@@ -22,8 +26,8 @@ above the notes and the two sends below. On a wide screen they sit to the sides.
   on a part orbit to rotate the phrase one step at a time. **Undo** reverses
   a whole gesture.
 - **Hold a nearby part** and lift to play from it, pin it or change its size.
-  Hold a section to cue it. Tap the center or **Actions** for the usual wheel.
-  Use the arrows in its hub for more choices.
+  Hold a section to cue it. Tap **Actions** to open the same choices
+  on the grid. The arrows below the music lead to more choices.
 
 On phones, undo, redo, arrangement and source controls are along the bottom.
 The **Source** button opens the text. Tap the text itself to type. Use **Done**
@@ -34,13 +38,14 @@ to dismiss it, or to restore the last valid definition if a draft is incomplete.
 1. Open [a blank sketch](https://orrery.cadence.fm/?blank). If you've already made a sketch,
    save it as JSON before using **File → New blank**.
 2. Click the gold **Section** at twelve o'clock. You have two bars of silence.
-3. Press **Q**, **P**, **1** in sequence to add a kick. Each key chooses a petal.
+3. Press **Q**, **P**, **1** in sequence to add a kick. Each key chooses a moon.
 4. Type `a...a...a...a...` and press **Space**. Each period leaves a rest.
 5. With the pointer over the kick, press **Tab** to pin it. Press **Q**, **P**, **8**
    to add an electric piano. Play a few notes against the beat.
 
-Click the center of a ring, right-click open sky or press **Q** to see what you can
-do here. Use a petal's key or the arrows and Enter. **Esc** goes up one level.
+Hold the center of a ring, right-click open sky or press **Q** to see what you can
+do here. Use a moon’s key or the arrows and Enter. **Esc** goes up one level.
+You can still grab a note or use the transport while the moons are visible.
 **Q** closes the wheel. Use **[** and **]** to page through long lists.
 
 ## Play an instrument you can edit

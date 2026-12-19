@@ -11,8 +11,8 @@ Click **Whitewater**, open **Harmony**, then choose **Duet**. Press **U** to str
 melody. Press it again to watch the ends meet.
 
 To start from silence, open [a blank sketch](https://orrery.cadence.fm/?blank). Choose the gold
-**Section** to begin with time, or pick a sound to begin with a part. Click the center of a
-ring or press **Q** for actions.
+**Section** to begin with time, or pick a sound to begin with a part. Hold the center of a
+ring and slide toward an action moon, or press **Q**.
 
 **File → Save JSON** keeps an editable copy. **Export WAV** renders stereo audio.
 Only the blank-sketch page autosaves. It uses one slot in this browser at this address.

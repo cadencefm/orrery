@@ -1,6 +1,11 @@
 type Point = { x: number; y: number };
 type Surface = {
   ready(): boolean;
+  hub(e: PointerEvent): boolean;
+  openWheel(): boolean;
+  steer(p: Point): void;
+  choose(p: Point): void;
+  dismiss(): void;
   start(e: PointerEvent, sweep: boolean): void;
   move(e: PointerEvent): void;
   finish(e: PointerEvent): void;
@@ -22,7 +27,8 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
   const contacts = new Map<number, Point>();
   let mouse: number | undefined;
   let first: PointerEvent | undefined, timer: number | undefined;
-  let mode: "idle" | "pending" | "hold" | "drag" | "pair" | "pinch" | "turn" | "drain" = "idle";
+  let mode: "idle" | "center" | "steer" | "pending" | "hold" | "drag" | "pair" | "pinch" | "turn" | "drain" =
+    "idle";
   let span = 0,
     angle = 0,
     turn = 0,
@@ -40,13 +46,14 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
   }
   function cancel() {
     clearTimer();
+    if (mode === "steer") host.dismiss();
     if (mode === "drag" || mode === "turn" || mouse !== undefined) host.cancel();
     mouse = undefined;
     first = undefined;
     mode = contacts.size ? "drain" : "idle";
   }
   function begin(e: PointerEvent) {
-    if (e.pointerType !== "touch") {
+    if (e.pointerType !== "touch" && !host.hub(e)) {
       if (!contacts.size && mouse === undefined) {
         mouse = e.pointerId;
         canvas.setPointerCapture(e.pointerId);
@@ -63,18 +70,24 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
         mode = "drain";
         return;
       }
-      mode = "pending";
+      mode = host.hub(e) ? "center" : "pending";
       first = e;
       started = e.timeStamp;
       swipe = false;
       timer = window.setTimeout(() => {
-        if (mode === "pending") {
+        if (mode === "center") {
+          mode = host.ready() && host.openWheel() ? "steer" : "drain";
+        } else if (mode === "pending") {
           mode = "hold";
           host.hint(e);
         }
       }, wait);
     } else if (contacts.size === 2) {
       clearTimer();
+      if (mode === "steer") {
+        cancel();
+        return;
+      }
       swipe = mode === "drag";
       if (swipe) host.cancel();
       const pair = geometry();
@@ -89,12 +102,21 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
     } else cancel();
   }
   function move(e: PointerEvent) {
-    if (e.pointerType !== "touch") {
+    if (e.pointerType !== "touch" && !contacts.has(e.pointerId)) {
       if (!contacts.size && (mouse === undefined || mouse === e.pointerId)) host.move(e);
       return;
     }
     if (!contacts.has(e.pointerId) || mode === "drain" || !first) return;
     contacts.set(e.pointerId, pt(e));
+    if (mode === "steer") {
+      host.steer(pt(e));
+      return;
+    }
+    if (mode === "center" && !host.hub(e)) {
+      cancel();
+      return;
+    }
+    if (mode === "center") return;
     const pair = geometry();
     if (pair) {
       const delta = pair.angle - angle;
@@ -121,7 +143,7 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
     host.move(e);
   }
   function finish(e: PointerEvent) {
-    if (e.pointerType !== "touch") {
+    if (e.pointerType !== "touch" && !contacts.has(e.pointerId)) {
       if (mouse === e.pointerId) {
         mouse = undefined;
         host.finish(e);
@@ -136,6 +158,10 @@ export function pointers(canvas: HTMLCanvasElement, host: Surface) {
     if (!first || previous === "drain") return;
     const origin = first;
     first = undefined;
+    if (previous === "steer") {
+      host.choose(pt(e));
+      return;
+    }
     if (previous === "pending") {
       host.start(origin, false);
       host.finish(origin);

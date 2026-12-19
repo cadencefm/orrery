@@ -15,10 +15,14 @@ async function fingers(page) {
       touchPoints: points.map(([x, y], i) => ({ id: i + 1, x, y })),
     });
 }
-test("a single tap opens the first page and a held note has velocity and erase actions", async ({ page }) => {
+test("a held center offers moons and a held note offers velocity and erase actions", async ({ page }) => {
   const touch = await fingers(page),
     button = (name) => page.getByRole("button", { name, exact: true });
   await page.touchscreen.tap(195, 414);
+  await expect(page.locator("#orbit-menu")).toBeHidden();
+  await touch("Start", [195, 414]);
+  await expect(button("Unroll")).toBeVisible();
+  await touch("End");
   await expect(button("Unroll")).toBeVisible();
   await button("Next page").tap();
   await expect(button("Slice")).toBeVisible();
@@ -90,4 +94,53 @@ test("the gold signal remains playable in portrait", async ({ page }) => {
   await page.touchscreen.tap(129, 175);
   await expect(page.getByRole("textbox", { name: "Instrument definition" })).toHaveValue(/rotate 4/);
   await expect(page.locator("#pos")).not.toHaveText("01.1");
+});
+
+test("steering grows a moon and releasing before the rim invokes it during playback", async ({ page }) => {
+  const touch = await fingers(page);
+  await page.locator("#play").tap();
+  const start = await page.locator("#pos").innerText();
+  await touch("Start", [195, 414]);
+  await touch("Move", [196, 412]);
+  const moon = page.getByRole("button", { name: "Unroll", exact: true });
+  await expect(moon).toBeVisible();
+  const disc = moon.locator(".disc");
+  const small = await disc.boundingBox();
+  await touch("Move", [125, 487]);
+  await expect(page.locator(".readout")).toHaveText("Unroll");
+  await expect.poll(async () => (await disc.boundingBox()).width).toBeGreaterThan(small.width + 6);
+  await expect(page.locator("#pos")).not.toHaveText(start);
+  await touch("End");
+  await expect(page.locator("#orbit-menu")).toBeHidden();
+  await expect(page.locator("#sky")).toHaveAttribute("data-format", "grid");
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+test("returning, cancelling and a second contact all dismiss the gesture without a choice", async ({
+  page,
+}) => {
+  const touch = await fingers(page);
+  const menu = page.locator("#orbit-menu");
+  for (const how of ["return", "cancel", "pair"]) {
+    await touch("Start", [195, 414]);
+    await expect(menu).toBeVisible();
+    await touch("Move", [310, 414]);
+    await expect(page.locator(".readout")).toHaveText("Step +");
+    if (how === "return") await touch("Move", [195, 414]);
+    if (how === "pair") await touch("Start", [310, 414], [85, 414]);
+    await touch(how === "cancel" ? "Cancel" : "End");
+    await expect(menu).toBeHidden();
+    await expect(page.locator("#undo")).toBeDisabled();
+  }
+});
+test("an open wheel leaves the next pitch drag available to the same finger", async ({ page }) => {
+  const touch = await fingers(page);
+  await page.locator("#actions").tap();
+  await expect(page.locator("#orbit-menu")).toBeVisible();
+  await touch("Start", [195, 351]);
+  await touch("Move", [195, 330]);
+  await touch("End");
+  await expect(page.locator("#orbit-menu")).toBeHidden();
+  await expect(page.locator("#undo")).toBeEnabled();
+  await page.locator("#source-button").tap();
+  await expect(page.locator("#phrase")).not.toHaveValue(/^seed = \[D4 /);
 });
